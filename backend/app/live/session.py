@@ -20,6 +20,7 @@ from typing import Any
 from google import genai
 from google.genai import types
 
+from app.calltrace import NullTrace, Trace
 from app.config import Settings, get_settings
 from app.live.prompts import KICKOFF_TEXT, build_system_prompt
 from app.live.tool_specs import live_tools
@@ -54,6 +55,24 @@ MIN_CALL_S_FOR_FAREWELL = 20.0
 
 class LiveConfigError(RuntimeError):
     """Missing or inconsistent Google credentials configuration."""
+
+
+def explain_error(exc: BaseException, settings: Settings) -> str:
+    """A caller-facing message for a failed call; adds the fix for the common Google errors."""
+    text = f"{type(exc).__name__}: {exc}"
+    if "aiplatform.endpoints.predict" in text or "PERMISSION_DENIED" in text:
+        return (
+            f"Google Cloud refused access to project '{settings.google_cloud_project}'. The "
+            "account in your application-default login cannot use Vertex AI there. Run: gcloud "
+            "auth application-default login (pick the account that owns the project), then try "
+            f"again. Details: {text[:300]}"
+        )
+    if "Reauthentication" in text or "invalid_grant" in text or "RefreshError" in text:
+        return (
+            "Your Google login has expired. Run: gcloud auth application-default login, then "
+            f"try again. Details: {text[:300]}"
+        )
+    return text
 
 
 def make_genai_client(settings: Settings) -> genai.Client:
@@ -139,8 +158,10 @@ class CallSession:
         connector: Connector | None = None,
         system_prompt: str | None = None,
         tool_runner: ToolRunner | None = None,
+        trace: Trace | None = None,
     ) -> None:
         self.call_id = call_id
+        self.trace: Trace = trace or NullTrace()
         self.language = language if language in LANGUAGE_CODES else "hi"
         self._on_audio = on_audio
         self._on_event = on_event
@@ -178,10 +199,12 @@ class CallSession:
         """Queue one PCM16 16 kHz mono frame from the caller. Never blocks."""
         if self._closed.is_set() or self._muted or not frame or self._live is None:
             return  # before the Live connection is up there is nobody to hear it
-        self.timer.on_user_audio(frame)
+        rms = self.timer.on_user_audio(frame)
+        self.trace.caller_audio(frame, rms, rms >= self.timer.rms_threshold)
         self._enqueue(frame)
 
     def set_muted(self, muted: bool) -> None:
+        self.trace.event("mute", on=muted)
         if muted and not self._muted:
             self._enqueue(_STREAM_END)
         self._muted = muted
@@ -212,6 +235,7 @@ class CallSession:
         self.timer.on_kickoff(source="update")
         self._side(self._live.send_realtime_input(text=text), "inform")
         self._log("inform", text=text)
+        self.trace.event("to_gemini", what="text", text=text)
 
     async def run(self) -> None:
         """Connect and pump audio until the caller hangs up or the Live connection ends."""
@@ -220,11 +244,21 @@ class CallSession:
             connector = self._connector or default_connector(self._settings)
             tools = live_tools() if self._tool_runner else None
             config = build_live_config(self._settings, self.language, self._system_prompt, tools)
+            self.trace.event(
+                "gemini_connect",
+                model=self._settings.gemini_live_model,
+                vertexai=self._settings.google_genai_use_vertexai,
+                project=self._settings.google_cloud_project,
+                location=self._settings.google_cloud_location,
+                config=config,
+            )
             async with connector(config) as live:
                 self._live = live
                 self._started_at = asyncio.get_running_loop().time()
+                self.trace.event("gemini_connected")
                 await self._emit({"type": "ready", "call_id": self.call_id})
                 self.timer.on_kickoff()
+                self.trace.event("to_gemini", what="text", text=KICKOFF_TEXT)
                 await live.send_realtime_input(text=KICKOFF_TEXT)
                 await self._pump_until_done(live)
         except asyncio.CancelledError:
@@ -232,11 +266,13 @@ class CallSession:
         except LiveConfigError as exc:
             self.failed = True
             log.error("call %s: %s", self.call_id, exc)
+            self.trace.error("call_failed", exc)
             await self._emit({"type": "error", "message": str(exc)})
         except Exception as exc:  # report any failure to the caller instead of a silent hang
             self.failed = True
             log.exception("call %s failed", self.call_id)
-            await self._emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+            self.trace.error("call_failed", exc)
+            await self._emit({"type": "error", "message": explain_error(exc, self._settings)})
         finally:
             self._closed.set()
             self._live = None
@@ -245,6 +281,7 @@ class CallSession:
             summary = self.timer.summary() | {"dropped_frames": self.dropped_frames}
             self.summary = summary
             self._log("call_end", **summary)
+            self.trace.event("call_end", summary=summary, transcript=self.transcript)
             await self._emit({"type": "closed", "summary": summary})
 
     # --- pumps --------------------------------------------------------------------------------
@@ -269,6 +306,7 @@ class CallSession:
         while True:
             frame = await self._uplink.get()
             if frame == _STREAM_END:
+                self.trace.event("to_gemini", what="audio_stream_end")
                 await live.send_realtime_input(audio_stream_end=True)
                 continue
             batch = [frame]
@@ -277,6 +315,7 @@ class CallSession:
                 if nxt == _STREAM_END:
                     await self._send_audio(live, batch)
                     batch = []
+                    self.trace.event("to_gemini", what="audio_stream_end")
                     await live.send_realtime_input(audio_stream_end=True)
                     break
                 batch.append(nxt)
@@ -297,9 +336,11 @@ class CallSession:
                 await self._handle(msg)
             if not got_any:
                 self._log("live_closed")
+                self.trace.event("gemini_closed")
                 return
 
     async def _handle(self, msg: Any) -> None:
+        self.trace.event("from_gemini", message=msg)
         activity = getattr(msg, "voice_activity", None)
         if activity is not None and (
             activity.voice_activity_type == types.VoiceActivityType.ACTIVITY_END
@@ -343,7 +384,9 @@ class CallSession:
                     record.tool_calls = self._tools_before_reply
                     self._tools_before_reply = 0
                     self._log("turn_latency", **record.as_dict())
+                    self.trace.event("turn_latency", **record.as_dict())
                     await self._emit({"type": "latency", **record.as_dict()})
+                self.trace.agent_audio(part.inline_data.data)
                 await self._safe(self._on_audio(part.inline_data.data))
 
         out_text = sc.output_transcription.text if sc.output_transcription is not None else None
@@ -364,6 +407,7 @@ class CallSession:
                 await self._emit({"type": "agent_hangup"})
             elif self._is_unannounced_farewell():
                 self._log("farewell_without_end_call", text=self._turn_agent_text[-120:])
+                self.trace.event("farewell_without_end_call", text=self._turn_agent_text)
                 self.ended_by_agent = True
                 self._hangup_sent = True
                 await self._emit({"type": "agent_hangup"})
@@ -389,15 +433,26 @@ class CallSession:
                 name = call.name or ""
                 args = dict(call.args or {})
                 self._log("tool_call", tool=name, args=args)
+                started = asyncio.get_running_loop().time()
                 if self._tool_runner is None:
                     result: dict[str, Any] = {"status": "error", "error": "tools are not available"}
                 else:
                     result = await self._tool_runner(name, args)
+                self.trace.event(
+                    "tool",
+                    id=call.id,
+                    tool=name,
+                    args=args,
+                    result=result,
+                    duration_ms=round((asyncio.get_running_loop().time() - started) * 1000, 1),
+                )
                 responses.append(types.FunctionResponse(id=call.id, name=name, response=result))
                 await self._emit({"type": "tool", "name": name, "status": result.get("status")})
         live = self._live
         if live is None:
+            self.trace.event("tool_response_dropped", reason="Live connection already closed")
             return
+        self.trace.event("to_gemini", what="tool_response", responses=responses)
         await live.send_tool_response(function_responses=responses)
         if self._end_requested and not self._hangup_armed:
             self._hangup_armed = True
@@ -415,11 +470,13 @@ class CallSession:
         self._side_tasks.discard(task)
         if not task.cancelled() and (exc := task.exception()) is not None:
             log.error("call %s: %s failed", self.call_id, task.get_name(), exc_info=exc)
+            self.trace.error("background_task_failed", exc, task=task.get_name())
 
     def _enqueue(self, item: bytes) -> None:
         if self._uplink.full():
             self._uplink.get_nowait()
             self.dropped_frames += 1
+            self.trace.event("mic_frame_dropped", total=self.dropped_frames)
         self._uplink.put_nowait(item)
 
     async def _add_transcript(self, speaker: str, text: str) -> None:
@@ -439,6 +496,7 @@ class CallSession:
         await self._emit({"type": "transcript", "speaker": speaker, "text": text})
 
     async def _emit(self, event: dict[str, Any]) -> None:
+        self.trace.event("to_caller", message=event)
         await self._safe(self._on_event(event))
 
     async def _safe(self, aw: Awaitable[None]) -> None:

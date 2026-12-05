@@ -11,11 +11,12 @@ from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from app import calls as call_service
 from app.background import spawn
+from app.calltrace import trace_dir
 from app.config import get_settings
 from app.events import bus
 from app.integrations import ticket_sync
@@ -144,7 +145,33 @@ async def get_call(call_id: str) -> dict[str, Any]:
         "alerts": alerts,
         "visits": visits,
         "timeline": _timeline(call, entries, alerts, visits, notes, audit, fd),
+        "trace": _trace_files(call_id),
     }
+
+
+TRACE_FILES = {"trace": "trace.jsonl", "caller": "caller.wav", "agent": "agent.wav"}
+WAV_HEADER_BYTES = 44  # a WAV this size holds no audio; do not offer it
+
+
+def _trace_files(call_id: str) -> dict[str, str]:
+    """Which debug files exist for this call, as download URLs."""
+    folder = trace_dir(get_settings().log_dir, call_id)
+    return {
+        kind: f"/api/calls/{call_id}/trace/{kind}"
+        for kind, name in TRACE_FILES.items()
+        if (folder / name).is_file() and (folder / name).stat().st_size > WAV_HEADER_BYTES
+    }
+
+
+@router.get("/calls/{call_id}/trace/{kind}")
+async def get_call_trace(call_id: str, kind: Literal["trace", "caller", "agent"]) -> FileResponse:
+    """Download a call's full debug trace (JSON lines) or one side of its audio (WAV)."""
+    name = TRACE_FILES[kind]
+    path = trace_dir(get_settings().log_dir, call_id) / name
+    if not path.is_file():
+        raise HTTPException(404, f"no {kind} file for this call (tracing off or not recorded)")
+    media = "application/x-ndjson" if name.endswith(".jsonl") else "audio/wav"
+    return FileResponse(path, media_type=media, filename=f"{call_id}-{name}")
 
 
 # --- alert queue & approvals ------------------------------------------------------------------

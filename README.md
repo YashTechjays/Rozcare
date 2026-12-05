@@ -114,6 +114,25 @@ The tests cover the rules engine (each rule), the Freshdesk client (mocked HTTP,
 the tools (read-back refusal, correction, R-07 → red alert and ticket, sync failure), the session
 (barge-in, tool round-trip, agent hang-up), the call socket and the console API.
 
+## Logs and debugging
+
+Everything is logged locally under `backend/logs/` (git-ignored):
+
+| File | What is in it |
+| --- | --- |
+| `backend.log` | The server console, plus every API request (method, path, status, duration, body of writes), Freshdesk requests and responses, and Gemini Flash summary prompts and replies. Rotated at 10 MB. |
+| `calls/<call_id>/trace.jsonl` | One JSON line per event, with wall time and ms since the call opened: the full Live config sent to Gemini (system prompt, tool declarations), every raw Live server message (audio shown as its byte count), every tool call with args, result and duration, every tool response sent back, every event sent to and control message received from the browser, mic audio levels per second, and any error with its traceback. |
+| `calls/<call_id>/caller.wav`, `agent.wav` | Both sides of the call audio (16 kHz in, 24 kHz out). |
+
+The console's **Call quality** panel links to these files for the selected call ("Full call
+log", "Elder audio", "Agent audio"). In the browser, the call page logs every event and control
+message to the devtools console under `[RozCare]`. Turn the trace off with `CALL_TRACE=false`, or
+only the audio with `CALL_TRACE_AUDIO=false`.
+
+If a call fails with `Permission 'aiplatform.endpoints.predict' denied`, the application-default
+login is an account without access to `GOOGLE_CLOUD_PROJECT`. Run
+`gcloud auth application-default login` and pick the account that owns the project.
+
 ## Deploy (Cloud Run)
 
 ```bash

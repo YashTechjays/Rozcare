@@ -83,10 +83,13 @@ class TurnTimer:
 
     # --- inputs -------------------------------------------------------------------------------
 
-    def on_user_audio(self, frame: bytes) -> None:
+    def on_user_audio(self, frame: bytes) -> float:
+        """Count one mic frame; returns its RMS (callers may log it)."""
         self.audio_in_bytes += len(frame)
-        if pcm16_rms(frame) >= self.rms_threshold:
+        rms = pcm16_rms(frame)
+        if rms >= self.rms_threshold:
             self._last_voiced = self.clock()
+        return rms
 
     def on_user_activity_end(self) -> None:
         self._vad_end = self.clock()

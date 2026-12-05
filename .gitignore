@@ -33,5 +33,6 @@ firestore-debug.log
 .idea/
 .vscode/
 
-# Local data (memory store)
+# Local data (memory store) and debug logs / call traces (contain audio + transcripts)
 backend/.data/
+backend/logs/

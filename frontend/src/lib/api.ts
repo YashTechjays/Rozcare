@@ -127,6 +127,8 @@ export type CallDetail = {
   alerts: Alert[]
   visits: Visit[]
   timeline: TimelineItem[]
+  /** Download URLs of the call's debug files (absent when tracing is off). */
+  trace?: { trace?: string; caller?: string; agent?: string }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

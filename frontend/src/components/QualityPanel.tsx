@@ -1,4 +1,4 @@
-import { ExternalLink, Gauge, Info, Ticket } from 'lucide-react'
+import { Download, ExternalLink, FileText, Gauge, Info, Ticket } from 'lucide-react'
 import type { AppConfig, CallDetail } from '../lib/api.ts'
 import { syncLabel } from '../lib/format.ts'
 import LatencyChart from './LatencyChart.tsx'
@@ -94,6 +94,39 @@ export default function QualityPanel({ detail, config }: { detail: CallDetail | 
             </ul>
           )}
         </div>
+
+        {detail.trace && Object.keys(detail.trace).length > 0 && (
+          <div className="border-t border-line pt-5">
+            <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+              <FileText className="size-3.5" aria-hidden /> Debug log
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['trace', 'Full call log'],
+                  ['caller', 'Elder audio'],
+                  ['agent', 'Agent audio'],
+                ] as const
+              ).map(
+                ([kind, label]) =>
+                  detail.trace?.[kind] && (
+                    <a
+                      key={kind}
+                      href={detail.trace[kind]}
+                      download
+                      className="inline-flex items-center gap-1.5 rounded-full bg-canvas px-3 py-1.5 text-[12px] font-semibold text-navy ring-1 ring-line ring-inset transition hover:bg-indigo/10 hover:text-indigo-deep"
+                    >
+                      <Download className="size-3.5" aria-hidden /> {label}
+                    </a>
+                  ),
+              )}
+            </div>
+            <p className="mt-2 text-[11px] leading-snug text-muted">
+              Every message to and from Gemini, the tools and the browser, with timestamps. Also in
+              backend/logs/calls/{detail.call.id}/.
+            </p>
+          </div>
+        )}
       </div>
     </section>
   )

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BrandMark } from '../components/AppHeader.tsx'
 import { useParams } from 'react-router'
 import { AudioEngine } from '../lib/audio.ts'
+import { createCallLog, type CallLog } from '../lib/calllog.ts'
 import {
   callSocketUrl,
   createCall,
@@ -80,6 +81,7 @@ export default function Call() {
   const engineRef = useRef<AudioEngine | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const errorRef = useRef<string | null>(null)
+  const logRef = useRef<CallLog | null>(null)
   const cancelledRef = useRef(false)
   const hangupRef = useRef(false)
   const speakingRef = useRef(false)
@@ -165,12 +167,18 @@ export default function Call() {
 
     const engine = new AudioEngine()
     engineRef.current = engine
+    const clog = createCallLog()
+    logRef.current = clog
+    clog.info('starting call', { elderId, lang })
     let ws: WebSocket | null = null
     try {
       // Audio first (inside the tap), so the agent's greeting is never dropped.
       await engine.start(
         (frame) => {
-          if (ws?.readyState === WebSocket.OPEN) ws.send(frame)
+          if (ws?.readyState === WebSocket.OPEN) {
+            ws.send(frame)
+            clog.audioIn(frame.byteLength)
+          }
         },
         (state) => {
           speakingRef.current = state === 'playing'
@@ -180,6 +188,7 @@ export default function Call() {
       )
     } catch (e) {
       await engine.stop()
+      clog.error('microphone failed', e)
       if (cancelledRef.current) return
       fail(`Microphone unavailable: ${String(e)}`)
       setStatus('error')
@@ -194,7 +203,9 @@ export default function Call() {
     let callId: string
     try {
       callId = (await createCall(elderId, lang)).id
+      clog.info('call created', { callId })
     } catch (e) {
+      clog.error('creating the call failed', e)
       await engine.stop()
       fail(`Could not start the call: ${String(e)}`)
       setStatus('error')
@@ -207,12 +218,23 @@ export default function Call() {
     ws = new WebSocket(callSocketUrl(callId, lang))
     ws.binaryType = 'arraybuffer'
     wsRef.current = ws
+    ws.onopen = () => clog.info('socket open', { url: ws?.url })
     ws.onmessage = (msg: MessageEvent<ArrayBuffer | string>) => {
-      if (msg.data instanceof ArrayBuffer) engine.play(msg.data)
-      else handleEvent(JSON.parse(msg.data) as ServerEvent, engine)
+      if (msg.data instanceof ArrayBuffer) {
+        clog.audioOut(msg.data.byteLength)
+        engine.play(msg.data)
+      } else {
+        const event = JSON.parse(msg.data) as ServerEvent
+        clog.received(event)
+        handleEvent(event, engine)
+      }
     }
-    ws.onerror = () => fail('Connection to RozCare failed')
-    ws.onclose = () => {
+    ws.onerror = (e) => {
+      clog.error('socket error', e)
+      fail('Connection to RozCare failed')
+    }
+    ws.onclose = (e) => {
+      clog.info('socket closed', { code: e.code, reason: e.reason, clean: e.wasClean, ...clog.totals() })
       void engine.stop()
       setAgentSpeaking(false)
       setStatus(errorRef.current ? 'error' : 'ended')
@@ -229,7 +251,10 @@ export default function Call() {
       return
     }
     setStatus('ending')
-    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'end' }))
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'end' }))
+      logRef.current?.sent({ type: 'end' })
+    }
     window.setTimeout(() => ws.close(), END_GRACE_MS)
   }
 
@@ -238,7 +263,10 @@ export default function Call() {
     setMuted(next)
     engineRef.current?.setMuted(next)
     const ws = wsRef.current
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'mute', on: next }))
+    if (ws?.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'mute', on: next }))
+      logRef.current?.sent({ type: 'mute', on: next })
+    }
   }
 
   const t = LABELS[lang]

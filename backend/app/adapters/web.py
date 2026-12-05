@@ -48,6 +48,7 @@ async def call_ws(websocket: WebSocket, call_id: str, lang: str | None = None) -
         await websocket.close(code=4404)
         return
     session = live_call.session
+    session.trace.event("caller_connected", client=str(websocket.client), lang=lang)
     run_task = asyncio.create_task(live_call.run(), name=f"call-{call_id}")
     read_task = asyncio.create_task(_read_client(websocket, session), name=f"read-{call_id}")
 
@@ -75,13 +76,15 @@ async def _read_client(websocket: WebSocket, session: CallSession) -> None:
         while True:
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
+                session.trace.event("caller_disconnected", code=message.get("code"))
                 return
             if data := message.get("bytes"):
                 session.push_audio(data)
             elif text := message.get("text"):
                 if _handle_control(text, session):
                     return
-    except WebSocketDisconnect:
+    except WebSocketDisconnect as exc:
+        session.trace.event("caller_disconnected", code=exc.code)
         return
 
 
@@ -91,7 +94,9 @@ def _handle_control(text: str, session: CallSession) -> bool:
         control = json.loads(text)
     except json.JSONDecodeError:
         log.warning("ignoring non-JSON control frame")
+        session.trace.event("from_caller", raw=text[:500], error="not JSON")
         return False
+    session.trace.event("from_caller", message=control)
     kind = control.get("type")
     if kind == "end":
         return True

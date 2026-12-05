@@ -3,19 +3,26 @@
 Environment variables override any developer .env, so tests never touch real services.
 """
 
-import pytest
+import os
+import tempfile
 
-from app import background, calls
-from app.config import get_settings
-from app.integrations import ticket_sync
-from app.seed import seed
-from app.store import get_store
+# Before any app import: app.main opens backend.log at import time, so keep it out of the repo.
+os.environ["LOG_DIR"] = tempfile.mkdtemp(prefix="rozcare-test-logs-")
+
+import pytest  # noqa: E402
+
+from app import background, calls  # noqa: E402
+from app.config import get_settings  # noqa: E402
+from app.integrations import ticket_sync  # noqa: E402
+from app.seed import seed  # noqa: E402
+from app.store import get_store  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def isolated_env(tmp_path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("STORE_BACKEND", "memory")
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setenv("FRESHDESK_DOMAIN", "")
     monkeypatch.setenv("FRESHDESK_API_KEY", "")
     monkeypatch.setenv("GEMINI_TEXT_MODEL", "")

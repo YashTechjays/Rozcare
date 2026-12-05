@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from app import tools
 from app.background import spawn
+from app.calltrace import open_trace
 from app.config import Settings, get_settings
 from app.events import bus
 from app.integrations.notify import family_summary, notify_family
@@ -91,6 +92,22 @@ class LiveCall:
             care_manager=manager,
         )
 
+        trace = open_trace(
+            settings.log_dir,
+            call_id,
+            enabled=settings.call_trace,
+            audio=settings.call_trace_audio,
+        )
+        trace.event(
+            "call_open",
+            call=call,
+            elder_id=elder["id"],
+            elder_name=elder.get("name"),
+            language=language,
+            care_manager=manager.get("name"),
+            local_time=local_now.isoformat(),
+        )
+
         async def run_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             return await tools.dispatch(ctx, name, args)
 
@@ -108,6 +125,7 @@ class LiveCall:
                 settings.provider_name, language, elder, manager, local_now
             ),
             tool_runner=run_tool,
+            trace=trace,
             **session_kwargs,
         )
         ctx.request_end = lambda _summary: session.request_end()
@@ -125,15 +143,19 @@ class LiveCall:
             await self.session.run()
         finally:
             ACTIVE.pop(call_id, None)
-            await self._finish()
+            try:
+                await self._finish()
+            finally:
+                self.session.trace.close()
 
     async def _finish(self) -> None:
         call_id = self.call["id"]
         session = self.session
         try:  # entries the elder confirmed but the model never committed
             await tools.settle_staged(self.ctx)
-        except Exception:
+        except Exception as exc:
             log.exception("call %s: settling staged entries failed", call_id)
+            session.trace.error("settle_failed", exc)
         quality = session.summary or session.timer.summary()
         s = self.settings
         cost = estimate_cost_inr(
@@ -155,6 +177,13 @@ class LiveCall:
             latency_turns=[r.as_dict() for r in session.timer.records],
             quality=quality,
             cost_inr=cost,
+        )
+        session.trace.event(
+            "call_saved",
+            status=status,
+            cost_inr=cost,
+            care_log=await self.store.care_log_for_call(call_id),
+            alerts=await self.store.list_alerts(call_id=call_id),
         )
         bus.publish(
             "call.ended",

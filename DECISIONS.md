@@ -159,3 +159,18 @@ with the console approving the visit. Each run surfaced something; all fixes hav
   (write turns ~2.2 s → ~1.4 s) but change the read-back protocol that now works, and Vertex
   support for this model is unverified. Candidate after the deadline.
 - Stripped transcript junk the model emits ("---" lines, `<speaker:default>`, `{{pause}}`).
+
+## 2026-12-05 — Debug logging and call traces
+
+- **Per-call trace files** (`backend/logs/calls/<call_id>/`): `trace.jsonl` holds every message
+  in and out of the call (Live config, raw Live messages with audio replaced by its size, tool
+  args/results/durations, caller events and control messages, errors with tracebacks) plus
+  `caller.wav` / `agent.wav`. Mic audio is summarised per second, not per 20 ms frame. Tracing is
+  best effort: a failed write stops tracing and never the call. On by default because all data
+  is synthetic; recording real elders would need consent and should default to off.
+- **`backend.log`** mirrors the console (rotated) and adds API request bodies, Freshdesk
+  request/response bodies and Gemini Flash summary prompts/replies.
+- **Plain-language call errors.** A Vertex permission error now tells the caller which project
+  was refused and to rerun `gcloud auth application-default login` with the owning account
+  (it happened when the ADC login was switched to a work account without access).
+

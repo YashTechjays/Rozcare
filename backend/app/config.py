@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     callback_minutes_red: int = 30
     callback_minutes_amber: int = 120
 
+    # Debug logging: backend.log plus a full per-call trace (logs/calls/<call_id>/)
+    log_level: str = "INFO"
+    log_dir: str = str(REPO_ROOT / "backend" / "logs")
+    call_trace: bool = True  # trace.jsonl: every message in and out of each call
+    call_trace_audio: bool = True  # caller.wav + agent.wav (synthetic demo data only)
+
     # Built frontend served by FastAPI in the single-service deploy (empty = not served)
     frontend_dist: str = ""
 

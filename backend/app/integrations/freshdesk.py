@@ -96,11 +96,20 @@ class FreshdeskClient:
             auth=(self._api_key, "X"), timeout=self._timeout_s, transport=self._transport
         ) as client:
             for attempt in range(1, self._max_attempts + 1):
+                log.info("freshdesk -> %s %s attempt %d payload=%s", method, path, attempt, payload)
                 try:
                     resp = await client.request(method, url, json=payload)
                 except httpx.TransportError as exc:
                     last_error = f"{type(exc).__name__}: {exc}"
+                    log.warning("freshdesk <- %s %s transport error: %s", method, path, last_error)
                 else:
+                    log.info(
+                        "freshdesk <- %s %s HTTP %s body=%s",
+                        method,
+                        path,
+                        resp.status_code,
+                        resp.text[:2000],
+                    )
                     if resp.status_code < 300:
                         return resp.json() if resp.content else {}
                     last_error = f"HTTP {resp.status_code}: {resp.text[:300]}"

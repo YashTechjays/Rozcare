@@ -97,3 +97,55 @@ def test_unknown_call_is_rejected() -> None:
     with TestClient(app) as client, client.websocket_connect("/ws/call/nope") as ws:
         event = json.loads(ws.receive_text())
         assert event["type"] == "error" and "no call" in event["message"]
+
+
+def test_call_trace_records_everything_in_and_out(fake_live: FakeLive) -> None:
+    with TestClient(app) as client:
+        call = client.post("/api/calls", json={"elder_id": "kamla"}).json()
+        with client.websocket_connect(f"/ws/call/{call['id']}") as ws:
+            for _ in range(4):  # ready, latency, audio, transcript
+                ws.receive()
+            assert json.loads(ws.receive_text())["type"] == "turn_complete"
+            ws.send_bytes(b"\x00\x10" * 320)
+            ws.send_text(json.dumps({"type": "end"}))
+            assert json.loads(ws.receive_text())["type"] == "closed"
+
+        detail = client.get(f"/api/calls/{call['id']}").json()
+        assert set(detail["trace"]) == {"trace", "caller", "agent"}
+
+        resp = client.get(detail["trace"]["trace"])
+        assert resp.status_code == 200
+        records = [json.loads(line) for line in resp.text.splitlines()]
+        kinds = [r["kind"] for r in records]
+        for kind in ("call_open", "gemini_connect", "from_gemini", "to_caller", "call_saved"):
+            assert kind in kinds, kind
+        assert kinds.index("call_open") < kinds.index("gemini_connect") < kinds.index("call_end")
+        connect = next(r for r in records if r["kind"] == "gemini_connect")
+        assert "Kamla" in json.dumps(connect["config"]["system_instruction"])
+        # raw Live messages are kept, with audio replaced by its size
+        audio = next(r for r in records if r["kind"] == "from_gemini" and "model_turn" in str(r))
+        assert f"<{len(AGENT_AUDIO)} bytes>" in json.dumps(audio)
+        assert {"type": "end"} in [r.get("message") for r in records if r["kind"] == "from_caller"]
+        assert all(isinstance(r["t_ms"], float | int) and r["at"] for r in records)
+
+        caller = client.get(detail["trace"]["caller"])
+        agent = client.get(detail["trace"]["agent"])
+        assert caller.headers["content-type"] == "audio/wav"
+        assert len(caller.content) == 44 + 640  # one 20 ms mic frame after the WAV header
+        assert len(agent.content) == 44 + len(AGENT_AUDIO)
+
+        assert client.get(f"/api/calls/{call['id']}/trace/bogus").status_code == 422
+        assert client.get("/api/calls/nope/trace/trace").status_code == 404
+
+
+def test_call_trace_can_be_turned_off(fake_live: FakeLive, monkeypatch) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setenv("CALL_TRACE", "false")
+    get_settings.cache_clear()
+    with TestClient(app) as client:
+        call = client.post("/api/calls", json={"elder_id": "kamla"}).json()
+        with client.websocket_connect(f"/ws/call/{call['id']}") as ws:
+            ws.receive_text()
+            ws.send_text(json.dumps({"type": "end"}))
+        assert client.get(f"/api/calls/{call['id']}").json()["trace"] == {}

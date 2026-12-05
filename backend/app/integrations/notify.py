@@ -75,10 +75,12 @@ async def _summarize_with_gemini(settings: Settings, facts: str) -> str:
         "call, in simple English. Only use the facts below. No medical advice, no diagnosis, "
         "and do not promise any visit or action that is not stated as approved.\n\n" + facts
     )
+    log.info("gemini text -> model=%s prompt=%s", settings.gemini_text_model, prompt)
     resp = await client.aio.models.generate_content(
         model=settings.gemini_text_model, contents=prompt
     )
     text = (resp.text or "").strip()
+    log.info("gemini text <- %s (usage %s)", text, resp.usage_metadata)
     if not text:
         raise ValueError("empty summary")
     return text
