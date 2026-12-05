@@ -1,6 +1,7 @@
+import { Check, Clock, ExternalLink, House, RefreshCw, ShieldCheck, TriangleExclamationPoint, X } from 'lucide-react'
 import type { Alert } from '../lib/api.ts'
-import { Button, Card, Pill } from './ui.tsx'
 import { syncLabel } from '../lib/format.ts'
+import { Avatar, Button, Card, Empty, Pill } from './ui.tsx'
 
 type Props = {
   alerts: Alert[]
@@ -13,62 +14,105 @@ type Props = {
 export default function AlertQueue({ alerts, onVisit, onAlert, onRetry, onSelectCall }: Props) {
   const open = alerts.filter((a) => a.state === 'open' || a.visits?.some((v) => v.state === 'pending_approval'))
   return (
-    <Card title={`Alert queue (${open.length})`}>
-      {open.length === 0 && <p className="text-sm text-navy/50">Nothing needs attention.</p>}
-      <div className="space-y-3">
-        {open.map((a) => {
-          const sync = syncLabel(a.sync_status)
-          const pending = a.visits?.find((v) => v.state === 'pending_approval')
-          return (
-            <article key={a.id} className={`border-l-4 p-3 ${a.level === 'red' ? 'border-[#c2410c] bg-[#c2410c]/5' : 'border-amber bg-amber/5'}`}>
-              <button type="button" onClick={() => onSelectCall(a.call_id)} className="text-left">
-                <div className="flex items-center gap-2">
-                  <Pill tone={a.level === 'red' ? 'red' : 'amber'}>{a.level.toUpperCase()}</Pill>
-                  <span className="font-semibold">{a.elder_name}</span>
-                  <span className="text-xs text-navy/50">{a.rule_id}</span>
-                </div>
-                <p className="mt-1 text-sm">{a.reason}</p>
-                <p className="text-xs text-navy/60">Callback promised by {a.callback_by}</p>
-              </button>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <Pill tone={sync.tone}>{sync.text}</Pill>
-                {a.ticket_url && (
-                  <a href={a.ticket_url} target="_blank" rel="noreferrer" className="font-medium text-indigo underline">
-                    Ticket #{a.freshdesk_ticket_id}
-                  </a>
-                )}
-                {a.sync_status === 'sync_failed' && (
-                  <button type="button" className="text-indigo underline" onClick={() => onRetry(a.id)}>
-                    retry
-                  </button>
-                )}
-              </div>
-              {pending && (
-                <div className="mt-3 border-t border-navy/10 pt-2">
-                  <p className="text-sm">
-                    <span className="font-medium capitalize">{pending.kind}</span> requested for {pending.proposed_time}
-                    <span className="ml-1 text-xs text-navy/60">· pending approval</span>
-                  </p>
-                  <div className="mt-2 flex gap-2">
-                    <Button tone="teal" onClick={() => onVisit(pending.id, 'approve')}>Approve visit</Button>
-                    <Button tone="outline" onClick={() => onVisit(pending.id, 'reject')}>Reject</Button>
-                  </div>
-                </div>
-              )}
-              {a.state === 'open' && (
-                <div className="mt-2 flex gap-3 text-xs">
-                  <button type="button" className="font-medium text-teal underline" onClick={() => onAlert(a.id, 'approve')}>
-                    Acknowledge alert
-                  </button>
-                  <button type="button" className="text-navy/60 underline" onClick={() => onAlert(a.id, 'reject')}>
-                    Close as not needed
-                  </button>
-                </div>
-              )}
-            </article>
-          )
-        })}
-      </div>
+    <Card
+      title="Needs attention"
+      icon={TriangleExclamationPoint}
+      action={open.length > 0 && <Pill tone="amber">{open.length} open</Pill>}
+      flush
+    >
+      {open.length === 0 ? (
+        <Empty icon={ShieldCheck} title="All clear">
+          Alerts from the rules engine appear here for you to act on.
+        </Empty>
+      ) : (
+        <div className="space-y-3 p-4">
+          {open.map((a) => (
+            <AlertCard key={a.id} alert={a} onVisit={onVisit} onAlert={onAlert} onRetry={onRetry} onSelectCall={onSelectCall} />
+          ))}
+        </div>
+      )}
     </Card>
+  )
+}
+
+function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { alert: Alert } & Omit<Props, 'alerts'>) {
+  const red = a.level === 'red'
+  const sync = syncLabel(a.sync_status)
+  const pending = a.visits?.find((v) => v.state === 'pending_approval')
+  return (
+    <article
+      className={`animate-rise overflow-hidden rounded-[3px] ring-1 ring-inset ${
+        red ? 'bg-critical/[0.035] ring-critical/20' : 'bg-amber/[0.05] ring-amber/25'
+      }`}
+    >
+      <div className={`h-0.5 ${red ? 'bg-critical' : 'bg-amber'}`} />
+      <button type="button" onClick={() => onSelectCall(a.call_id)} className="block w-full p-4 pb-3 text-left">
+        <div className="flex items-start gap-3">
+          <Avatar name={a.elder_name ?? 'Elder'} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-[14px] font-semibold text-navy">{a.elder_name}</span>
+              <Pill tone={red ? 'red' : 'amber'}>
+                {a.level.toUpperCase()} · {a.rule_id}
+              </Pill>
+            </div>
+            <p className="mt-0.5 text-[13.5px] font-medium text-ink">{a.reason}</p>
+            <p className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-muted">
+              <Clock className="size-3.5" aria-hidden /> Callback promised by{' '}
+              <span className="font-semibold text-navy">{a.callback_by}</span>
+            </p>
+          </div>
+        </div>
+      </button>
+
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+        <Pill tone={sync.tone}>{sync.text}</Pill>
+        {a.ticket_url && (
+          <a
+            href={a.ticket_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-indigo-deep hover:underline"
+          >
+            Ticket #{a.freshdesk_ticket_id} <ExternalLink className="size-3" aria-hidden />
+          </a>
+        )}
+        {a.sync_status === 'sync_failed' && (
+          <Button size="sm" tone="ghost" icon={RefreshCw} onClick={() => onRetry(a.id)}>
+            Retry
+          </Button>
+        )}
+      </div>
+
+      {pending && (
+        <div className="mx-4 mb-3 rounded-[3px] bg-white p-3 ring-1 ring-amber/40 ring-inset">
+          <div className="flex items-center gap-2 text-[13px]">
+            <House className="size-4 text-amber-ink" aria-hidden />
+            <span className="font-semibold capitalize text-navy">{pending.kind}</span>
+            <span className="text-muted">· {pending.proposed_time}</span>
+          </div>
+          <p className="mt-0.5 text-[11.5px] text-amber-ink">Waiting for your approval. The elder has been told it is not booked yet.</p>
+          <div className="mt-2.5 flex gap-2">
+            <Button size="sm" tone="teal" icon={Check} onClick={() => onVisit(pending.id, 'approve')}>
+              Approve visit
+            </Button>
+            <Button size="sm" tone="outline" icon={X} onClick={() => onVisit(pending.id, 'reject')}>
+              Reject
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {a.state === 'open' && (
+        <div className="flex items-center gap-1 border-t border-navy/[0.06] px-2 py-1.5">
+          <Button size="sm" tone="ghost" icon={Check} onClick={() => onAlert(a.id, 'approve')}>
+            Acknowledge
+          </Button>
+          <Button size="sm" tone="ghost" icon={X} onClick={() => onAlert(a.id, 'reject')}>
+            Close as not needed
+          </Button>
+        </div>
+      )}
+    </article>
   )
 }

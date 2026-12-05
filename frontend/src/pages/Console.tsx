@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { CalendarClock, ChevronRight, Clock, History, House, Phone, PhoneCall, TriangleExclamationPoint, Users, Zap } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import AlertQueue from '../components/AlertQueue.tsx'
+import AppHeader from '../components/AppHeader.tsx'
 import QualityPanel from '../components/QualityPanel.tsx'
 import Timeline from '../components/Timeline.tsx'
-import { Card, Pill, StatusPill } from '../components/ui.tsx'
-import { timeOf } from '../lib/format.ts'
+import { Avatar, Card, Empty, LiveDot, Pill, StatusPill } from '../components/ui.tsx'
 import {
   decideAlert,
   decideVisit,
@@ -21,6 +21,7 @@ import {
   type ElderSummary,
 } from '../lib/api.ts'
 import { useConsoleEvents, type ConsoleEvent } from '../lib/events.ts'
+import { timeOf } from '../lib/format.ts'
 
 const REFRESH_DEBOUNCE_MS = 250
 
@@ -86,10 +87,7 @@ export default function Console() {
     timers.current.lists = window.setTimeout(() => void loadLists(), REFRESH_DEBOUNCE_MS)
     if (event.call_id && event.call_id === selectedRef.current) {
       window.clearTimeout(timers.current.detail)
-      timers.current.detail = window.setTimeout(
-        () => void loadDetail(selectedRef.current),
-        REFRESH_DEBOUNCE_MS,
-      )
+      timers.current.detail = window.setTimeout(() => void loadDetail(selectedRef.current), REFRESH_DEBOUNCE_MS)
     }
   })
 
@@ -107,80 +105,206 @@ export default function Console() {
   const onRetry = (id: string) => void act(() => retryAlertSync(id))
 
   return (
-    <div className="min-h-full bg-[#f6f7fb]">
-      <header className="flex flex-wrap items-center justify-between gap-2 bg-navy px-6 py-3 text-white">
-        <div>
-          <h1 className="text-lg font-semibold">RozCare · Care console</h1>
-          <p className="text-xs text-white/60">
-            {config?.provider_name} · care manager Sunita Verma · synthetic demo data
-          </p>
-        </div>
-        <nav className="flex items-center gap-3 text-sm">
-          <Link to="/tests" className="rounded-full border border-white/30 px-3 py-1">
-            Test results
-          </Link>
-          {config && (
-            <span className="text-xs text-white/70">
-              {config.live_model} · Freshdesk {config.freshdesk_enabled ? config.freshdesk_domain : 'off'}
-            </span>
-          )}
-        </nav>
-      </header>
-      {error && <p className="bg-amber/15 px-6 py-2 text-sm text-ink">{error}</p>}
+    <div className="flex min-h-full flex-col lg:h-full">
+      <AppHeader config={config} />
+      {error && (
+        <p className="border-b border-amber/30 bg-amber/10 px-6 py-2 text-[13px] text-amber-ink" role="alert">
+          {error}
+        </p>
+      )}
 
-      <main className="grid gap-4 p-4 lg:grid-cols-[minmax(280px,1fr)_minmax(360px,1.4fr)_minmax(300px,1fr)]">
-        <div className="space-y-4">
-          <AlertQueue alerts={alerts} onVisit={onVisit} onAlert={onAlert} onRetry={onRetry} onSelectCall={select} />
-          <Card title="Today's calls">
-            <ul className="space-y-2">
-              {elders.map((e) => (
-                <li key={e.id} className={`border p-3 ${e.last_call_id && e.last_call_id === selectedCall ? 'border-indigo' : 'border-navy/10'}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <button type="button" className="text-left" onClick={() => e.last_call_id && select(e.last_call_id)}>
-                      <div className="font-semibold">{e.name}</div>
-                      <div className="text-xs text-navy/60">
-                        {e.age} · {e.city} · {e.language === 'hi' ? 'Hindi' : 'English'} · {e.call_window}
-                      </div>
-                    </button>
-                    <StatusPill status={e.status} />
-                  </div>
-                  <a
-                    href={`/call/${e.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-2 inline-block rounded-full bg-indigo px-4 py-1 text-xs font-medium text-white"
-                  >
-                    Start web call
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </Card>
-          <Card title="Recent calls">
-            {calls.length === 0 && <p className="text-sm text-navy/50">No calls yet.</p>}
-            <ul className="space-y-1 text-sm">
-              {calls.slice(0, 10).map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => select(c.id)}
-                    className={`flex w-full items-center justify-between px-2 py-1 text-left ${c.id === selectedCall ? 'bg-indigo/10' : ''}`}
-                  >
-                    <span>
-                      {c.elder_name} · {timeOf(c.started_at)}
-                    </span>
-                    <Pill tone={c.status === 'in_progress' ? 'indigo' : c.status === 'completed' ? 'teal' : 'neutral'}>
-                      {c.status.replace('_', ' ')}
-                    </Pill>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </div>
-        <Timeline detail={detail} onVisit={onVisit} />
-        <QualityPanel detail={detail} config={config} />
-      </main>
+      <div className="mx-auto flex w-full max-w-[1680px] min-h-0 flex-1 flex-col gap-5 px-6 py-5">
+        <Overview elders={elders} calls={calls} alerts={alerts} />
+
+        <main className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(300px,1fr)_minmax(400px,1.45fr)_minmax(320px,1fr)]">
+          <div className="scroll-quiet min-h-0 space-y-5 overflow-y-auto pb-1 lg:pr-1">
+            <AlertQueue alerts={alerts} onVisit={onVisit} onAlert={onAlert} onRetry={onRetry} onSelectCall={select} />
+            <ElderList elders={elders} selectedCall={selectedCall} onSelect={select} />
+            <RecentCalls calls={calls} selectedCall={selectedCall} onSelect={select} />
+          </div>
+          <Timeline detail={detail} onVisit={onVisit} />
+          <QualityPanel detail={detail} config={config} />
+        </main>
+      </div>
     </div>
+  )
+}
+
+function greeting(): string {
+  const h = new Date().getHours()
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.ceil(sorted.length / 2) - 1]
+}
+
+function Overview({ elders, calls, alerts }: { elders: ElderSummary[]; calls: CallListItem[]; alerts: Alert[] }) {
+  const reached = elders.filter((e) => e.status === 'done' || e.status === 'alert').length
+  const inCall = elders.filter((e) => e.status === 'in_call').length
+  const openAlerts = alerts.filter((a) => a.state === 'open')
+  const red = openAlerts.filter((a) => a.level === 'red').length
+  const pending = alerts.flatMap((a) => a.visits ?? []).filter((v) => v.state === 'pending_approval').length
+  const medians = calls.map((c) => c.quality?.ttfa_median_ms).filter((v): v is number => v != null)
+  const latency = median(medians)
+  const today = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
+
+  return (
+    <section className="flex flex-wrap items-end justify-between gap-5">
+      <div>
+        <p className="text-[12px] font-medium text-muted">{today}</p>
+        <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-navy">{greeting()}, Sunita</h1>
+      </div>
+      <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-4 xl:w-auto xl:min-w-[760px]">
+        <Kpi icon={Users} label="Check-ins today" value={`${reached}/${elders.length}`} note={inCall ? <><LiveDot className="mr-1.5" />{inCall} in progress</> : 'elders reached'} />
+        <Kpi
+          icon={TriangleExclamationPoint}
+          label="Open alerts"
+          value={openAlerts.length}
+          note={red ? `${red} red` : 'none urgent'}
+          focus={openAlerts.length > 0}
+        />
+        <Kpi icon={House} label="Awaiting approval" value={pending} note={pending ? 'visit requests' : 'nothing pending'} />
+        <Kpi icon={Zap} label="Reply latency" value={latency == null ? '–' : `${(latency / 1000).toFixed(1)}s`} note={`median · ${medians.length} call${medians.length === 1 ? '' : 's'}`} />
+      </div>
+    </section>
+  )
+}
+
+function Kpi({
+  icon: Icon,
+  label,
+  value,
+  note,
+  focus = false,
+}: {
+  icon: typeof Users
+  label: string
+  value: ReactNode
+  note: ReactNode
+  focus?: boolean
+}) {
+  return (
+    <div
+      className={`rounded-[3px] border bg-white px-4 py-3 shadow-card ${focus ? 'border-amber/50 bg-[linear-gradient(135deg,rgb(227_160_60/0.10),white_60%)]' : 'border-line'}`}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">{label}</span>
+        <Icon className={`size-4 ${focus ? 'text-amber' : 'text-indigo/70'}`} strokeWidth={2.2} aria-hidden />
+      </div>
+      <div className="mt-1 text-[24px] font-semibold tracking-tight text-navy tabular-nums">{value}</div>
+      <div className="flex items-center text-[11.5px] text-muted">{note}</div>
+    </div>
+  )
+}
+
+const LANG = { hi: 'Hindi', en: 'English' }
+
+function ElderList({
+  elders,
+  selectedCall,
+  onSelect,
+}: {
+  elders: ElderSummary[]
+  selectedCall: string | null
+  onSelect: (callId: string) => void
+}) {
+  return (
+    <Card title="Today's calls" icon={CalendarClock} action={<span className="text-[12px] text-muted">{elders.length} elders</span>} flush>
+      <ul className="divide-y divide-line">
+        {elders.map((e) => {
+          const selected = !!e.last_call_id && e.last_call_id === selectedCall
+          return (
+            <li key={e.id} className={`group relative flex items-center gap-3 px-5 py-3.5 transition ${selected ? 'bg-indigo/[0.05]' : 'hover:bg-canvas'}`}>
+              {selected && <span className="absolute inset-y-0 left-0 w-0.5 bg-indigo" aria-hidden />}
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
+                onClick={() => e.last_call_id && onSelect(e.last_call_id)}
+                disabled={!e.last_call_id}
+              >
+                <Avatar name={e.name} />
+                <span className="min-w-0">
+                  <span className="block truncate text-[14px] font-semibold text-navy">{e.name}</span>
+                  <span className="flex items-center gap-1 text-[12px] text-muted">
+                    {e.age} · {e.city} · {LANG[e.language]}
+                  </span>
+                  <span className="mt-0.5 flex items-center gap-1 text-[11.5px] text-muted">
+                    <Clock className="size-3" aria-hidden /> {e.call_window}
+                  </span>
+                </span>
+              </button>
+              <div className="flex flex-col items-end gap-2">
+                <StatusPill status={e.status} />
+                <a
+                  href={`/call/${e.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-full bg-indigo px-3 text-[11.5px] font-semibold text-white shadow-sm shadow-indigo/30 transition hover:bg-indigo-deep"
+                  title={`Start a web call for ${e.name}`}
+                >
+                  <Phone className="size-3" strokeWidth={2.6} aria-hidden /> Call
+                </a>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
+  )
+}
+
+function RecentCalls({
+  calls,
+  selectedCall,
+  onSelect,
+}: {
+  calls: CallListItem[]
+  selectedCall: string | null
+  onSelect: (callId: string) => void
+}) {
+  return (
+    <Card title="Recent calls" icon={History} flush>
+      {calls.length === 0 ? (
+        <Empty icon={PhoneCall} title="No calls yet">
+          Start a web call for an elder and it shows up here.
+        </Empty>
+      ) : (
+        <ul className="divide-y divide-line">
+          {calls.slice(0, 10).map((c) => {
+            const live = c.status === 'in_progress'
+            return (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(c.id)}
+                  className={`flex w-full items-center gap-3 px-5 py-2.5 text-left transition ${c.id === selectedCall ? 'bg-indigo/[0.05]' : 'hover:bg-canvas'}`}
+                >
+                  <Avatar name={c.elder_name} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-semibold text-navy">{c.elder_name}</span>
+                    <span className="text-[11.5px] text-muted tabular-nums">
+                      {timeOf(c.started_at)}
+                      {c.quality?.ttfa_median_ms != null && ` · ${(c.quality.ttfa_median_ms / 1000).toFixed(1)}s median`}
+                      {c.cost_inr != null && ` · ₹${c.cost_inr.toFixed(2)}`}
+                    </span>
+                  </span>
+                  {live ? (
+                    <Pill tone="indigo">
+                      <LiveDot className="mr-0.5" /> live
+                    </Pill>
+                  ) : (
+                    <Pill tone={c.status === 'completed' ? 'teal' : 'neutral'}>{c.status.replace('_', ' ')}</Pill>
+                  )}
+                  <ChevronRight className="size-4 text-navy/25" aria-hidden />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Card>
   )
 }

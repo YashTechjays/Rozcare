@@ -1,13 +1,65 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/noto-sans-devanagari';
 @import 'tailwindcss';
 
-/* Techjays palette */
+/* Techjays palette, plus the neutrals and one status red the console needs */
 @theme {
+  --font-sans:
+    'Inter Variable', 'Noto Sans Devanagari Variable', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', sans-serif;
+
   --color-ground: #ffffff;
   --color-indigo: #6872ff;
+  --color-indigo-deep: #4f58e8;
   --color-navy: #191a42;
+  --color-navy-deep: #10112e;
   --color-ink: #121212;
   --color-amber: #e3a03c;
+  --color-amber-ink: #8a5a12;
   --color-teal: #1fa98a;
+  --color-teal-ink: #11694f;
+  --color-critical: #d4432e;
+  --color-critical-ink: #9f2f1f;
+  --color-canvas: #f4f5fa;
+  --color-line: #e7e8f1;
+  --color-muted: #6b6e8f;
+
+  --shadow-card: 0 1px 2px rgb(25 26 66 / 0.04), 0 6px 20px -8px rgb(25 26 66 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(25 26 66 / 0.06), 0 18px 40px -12px rgb(25 26 66 / 0.18);
+
+  --animate-ripple: ripple 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  --animate-breathe: breathe 3.2s ease-in-out infinite;
+  --animate-rise: rise 0.35s ease-out both;
+
+  @keyframes ripple {
+    0% {
+      transform: scale(1);
+      opacity: 0.45;
+    }
+    100% {
+      transform: scale(1.9);
+      opacity: 0;
+    }
+  }
+  @keyframes breathe {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.04);
+    }
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(6px);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
 }
 
 html,
@@ -17,12 +69,21 @@ body,
 }
 
 body {
-  @apply bg-ground text-ink antialiased;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Noto Sans Devanagari',
-    sans-serif;
+  @apply bg-canvas text-ink antialiased;
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
+}
+
+/* thin, quiet scrollbars inside panels */
+.scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(25 26 66 / 0.15) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

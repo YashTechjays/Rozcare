@@ -1,8 +1,9 @@
+import { Check, CircleCheck, ExternalLink, Hourglass, Languages, Ticket, Volume2, X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import AppHeader from '../components/AppHeader.tsx'
 import { Pill } from '../components/ui.tsx'
 import { timeOf } from '../lib/format.ts'
-import { getCalls, getTests, saveTest, type CallListItem, type TestCase } from '../lib/api.ts'
+import { getCalls, getConfig, getTests, saveTest, type AppConfig, type CallListItem, type TestCase } from '../lib/api.ts'
 
 const percentileOf = (values: number[], p: number) => {
   if (values.length === 0) return null
@@ -21,6 +22,11 @@ export default function Tests() {
   const [tests, setTests] = useState<TestCase[]>([])
   const [calls, setCalls] = useState<CallListItem[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [config, setConfig] = useState<AppConfig | null>(null)
+
+  useEffect(() => {
+    getConfig().then(setConfig, () => undefined)
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -55,68 +61,86 @@ export default function Tests() {
   const p90s = tests.map((t) => t.auto?.ttfa_p90_ms).filter((v): v is number => v != null)
   const verdicts = tests.map(verdict)
 
+  const passed = verdicts.filter((v) => v === 'pass').length
+  const failed = verdicts.filter((v) => v === 'fail').length
+
   return (
-    <div className="min-h-full bg-[#f6f7fb]">
-      <header className="flex items-center justify-between bg-navy px-6 py-3 text-white">
-        <h1 className="text-lg font-semibold">RozCare · Scripted test calls</h1>
-        <Link to="/" className="rounded-full border border-white/30 px-3 py-1 text-sm">
-          Console
-        </Link>
-      </header>
-      {error && <p className="bg-amber/15 px-6 py-2 text-sm">{error}</p>}
-      <main className="space-y-4 p-4">
-        <section className="flex flex-wrap gap-6 border border-navy/15 bg-white p-4">
-          <Summary label="Passed" value={`${verdicts.filter((v) => v === 'pass').length} / ${tests.length}`} />
-          <Summary label="Failed" value={String(verdicts.filter((v) => v === 'fail').length)} />
-          <Summary label="Median of call medians" value={fmt(percentileOf(medians, 50))} />
-          <Summary label="Worst call p90" value={fmt(p90s.length ? Math.max(...p90s) : null)} />
-          <p className="max-w-md text-xs text-navy/60">
-            2 languages × 2 conditions × 3 scenarios. Run each call from the call page, pick it here,
-            then mark the checks by hand. Latency, alerts and ticket come from the call record.
-          </p>
+    <div className="min-h-full">
+      <AppHeader config={config} />
+      {error && (
+        <p className="border-b border-amber/30 bg-amber/10 px-6 py-2 text-[13px] text-amber-ink" role="alert">
+          {error}
+        </p>
+      )}
+      <main className="mx-auto max-w-[1680px] space-y-5 px-6 py-6">
+        <section className="flex flex-wrap items-end justify-between gap-5">
+          <div className="max-w-xl">
+            <h1 className="text-[22px] font-semibold tracking-tight text-navy">Scripted test calls</h1>
+            <p className="mt-1 text-[13px] leading-relaxed text-muted">
+              2 languages × 2 conditions (quiet, TV noise) × 3 scenarios. Run each call from its call page, link it
+              here and mark the checks. Latency, alerts and the ticket come from the call record.
+            </p>
+          </div>
+          <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-4 xl:w-auto xl:min-w-[720px]">
+            <Summary icon={CircleCheck} label="Passed" value={`${passed}/${tests.length}`} tone="teal" />
+            <Summary icon={X} label="Failed" value={String(failed)} tone={failed ? 'amber' : 'neutral'} />
+            <Summary icon={Zap} label="Median TTFA" value={fmt(percentileOf(medians, 50))} />
+            <Summary icon={Hourglass} label="Worst p90" value={fmt(p90s.length ? Math.max(...p90s) : null)} />
+          </div>
         </section>
 
-        <div className="overflow-x-auto border border-navy/15 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-navy/5 text-xs uppercase tracking-wide text-navy/70">
+        <div className="overflow-x-auto rounded-[3px] border border-line bg-white shadow-card">
+          <table className="w-full text-left text-[13px]">
+            <thead className="border-b border-line bg-canvas/60 text-[11px] font-semibold tracking-wide text-muted uppercase">
               <tr>
-                <th className="p-2">Test</th>
-                <th className="p-2">Say</th>
-                <th className="p-2">Call</th>
-                <th className="p-2">Checks</th>
-                <th className="p-2">TTFA median / p90</th>
-                <th className="p-2">Ticket</th>
-                <th className="p-2">Result</th>
+                <th className="px-4 py-3">Test</th>
+                <th className="px-4 py-3">Elder says</th>
+                <th className="px-4 py-3">Linked call</th>
+                <th className="px-4 py-3">Checks</th>
+                <th className="px-4 py-3">TTFA median / p90</th>
+                <th className="px-4 py-3">Ticket</th>
+                <th className="px-4 py-3">Result</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-line">
               {tests.map((t, i) => {
                 const v = verdicts[i]
                 const elderCalls = calls.filter((c) => c.elder_id === t.elder_id)
                 return (
-                  <tr key={t.id} className="border-t border-navy/10 align-top">
-                    <td className="p-2">
-                      <div className="font-semibold">
-                        {t.id} · {t.title}
+                  <tr key={t.id} className="align-top transition hover:bg-canvas/50">
+                    <td className="px-4 py-4">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-[3px] bg-navy px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{t.id}</span>
+                        <span className="font-semibold text-navy">{t.title}</span>
                       </div>
-                      <div className="text-xs text-navy/60">
-                        {t.language_name} · {t.condition_name}
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <Pill icon={Languages}>{t.language_name}</Pill>
+                        <Pill icon={Volume2} tone={t.condition === 'tv' ? 'amber' : 'neutral'}>
+                          {t.condition_name}
+                        </Pill>
                       </div>
-                      <a href={`/call/${t.elder_id}`} target="_blank" rel="noreferrer" className="text-xs text-indigo underline">
-                        open call page
+                      <a
+                        href={`/call/${t.elder_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-flex items-center gap-1 text-[12px] font-semibold text-indigo-deep hover:underline"
+                      >
+                        Open call page <ExternalLink className="size-3" aria-hidden />
                       </a>
                     </td>
-                    <td className="max-w-xs p-2">
-                      <div>{t.script}</div>
-                      <div className="text-xs text-navy/60">Expect: {t.expect}</div>
+                    <td className="max-w-xs px-4 py-4">
+                      <p className="text-ink italic">{t.script}</p>
+                      <p className="mt-1.5 text-[12px] text-muted">
+                        <span className="font-semibold text-navy/70">Expect:</span> {t.expect}
+                      </p>
                     </td>
-                    <td className="p-2">
+                    <td className="px-4 py-4">
                       <select
-                        className="max-w-44 border border-navy/20 p-1 text-xs"
+                        className="h-8 max-w-48 rounded-[3px] border border-line bg-white px-2 text-[12px] text-navy focus:outline-2 focus:outline-indigo"
                         value={t.run?.call_id ?? ''}
                         onChange={(e) => void update(t, { call_id: e.target.value || null })}
                       >
-                        <option value="">— pick call —</option>
+                        <option value="">Link a call…</option>
                         {elderCalls.map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.elder_name} {timeOf(c.started_at)} ({c.status})
@@ -124,32 +148,45 @@ export default function Tests() {
                         ))}
                       </select>
                       {t.auto && (
-                        <div className="mt-1 text-xs text-navy/60">
-                          {t.auto.doses_logged.length > 0 && <div>doses: {t.auto.doses_logged.join(', ')}</div>}
-                          {t.auto.alerts.length > 0 && <div>alerts: {t.auto.alerts.join(', ')}</div>}
-                          <div>barge-ins: {t.auto.barge_ins ?? 0}</div>
+                        <div className="mt-2 space-y-0.5 text-[11.5px] text-muted">
+                          {t.auto.doses_logged.length > 0 && <div>Doses: {t.auto.doses_logged.join(', ')}</div>}
+                          {t.auto.alerts.length > 0 && <div>Alerts: {t.auto.alerts.join(', ')}</div>}
+                          <div>Barge-ins: {t.auto.barge_ins ?? 0}</div>
                         </div>
                       )}
                     </td>
-                    <td className="p-2">
-                      {t.checks.map((c) => {
-                        const value = t.run?.checks[c] ?? null
-                        return (
-                          <div key={c} className="mb-1 flex items-center gap-1 text-xs">
-                            <CheckButton active={value === true} tone="pass" onClick={() => void update(t, { check: [c, value === true ? null : true] })} />
-                            <CheckButton active={value === false} tone="fail" onClick={() => void update(t, { check: [c, value === false ? null : false] })} />
-                            <span>{c}</span>
-                          </div>
-                        )
-                      })}
+                    <td className="px-4 py-4">
+                      <div className="space-y-1.5">
+                        {t.checks.map((c) => {
+                          const value = t.run?.checks[c] ?? null
+                          return (
+                            <div key={c} className="flex items-center gap-2 text-[12.5px]">
+                              <span className="inline-flex overflow-hidden rounded-full ring-1 ring-line ring-inset">
+                                <CheckButton active={value === true} tone="pass" onClick={() => void update(t, { check: [c, value === true ? null : true] })} />
+                                <CheckButton active={value === false} tone="fail" onClick={() => void update(t, { check: [c, value === false ? null : false] })} />
+                              </span>
+                              <span className={value === null ? 'text-muted' : 'text-ink'}>{c}</span>
+                            </div>
+                          )
+                        })}
+                      </div>
                     </td>
-                    <td className="p-2 whitespace-nowrap">
-                      {fmt(t.auto?.ttfa_median_ms ?? null)} / {fmt(t.auto?.ttfa_p90_ms ?? null)}
+                    <td className="px-4 py-4 whitespace-nowrap tabular-nums">
+                      <span className="font-semibold text-navy">{fmt(t.auto?.ttfa_median_ms ?? null)}</span>
+                      <span className="text-muted"> / {fmt(t.auto?.ttfa_p90_ms ?? null)}</span>
                     </td>
-                    <td className="p-2">{t.auto ? (t.auto.ticket_created ? 'yes' : 'no') : '–'}</td>
-                    <td className="p-2">
-                      <Pill tone={v === 'pass' ? 'teal' : v === 'fail' ? 'amber' : 'neutral'}>
-                        {v === 'pass' ? '✓ pass' : v === 'fail' ? '✗ fail' : 'pending'}
+                    <td className="px-4 py-4">
+                      {t.auto ? (
+                        <Pill tone={t.auto.ticket_created ? 'teal' : 'neutral'} icon={Ticket}>
+                          {t.auto.ticket_created ? 'Created' : 'None'}
+                        </Pill>
+                      ) : (
+                        <span className="text-muted">–</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-4">
+                      <Pill tone={v === 'pass' ? 'teal' : v === 'fail' ? 'amber' : 'neutral'} icon={v === 'pass' ? Check : v === 'fail' ? X : Hourglass}>
+                        {v === 'pass' ? 'Pass' : v === 'fail' ? 'Fail' : 'Pending'}
                       </Pill>
                     </td>
                   </tr>
@@ -167,26 +204,41 @@ function fmt(ms: number | null): string {
   return ms == null ? '–' : `${ms} ms`
 }
 
-function Summary({ label, value }: { label: string; value: string }) {
+function Summary({
+  icon: Icon,
+  label,
+  value,
+  tone = 'neutral',
+}: {
+  icon: typeof Check
+  label: string
+  value: string
+  tone?: 'neutral' | 'teal' | 'amber'
+}) {
+  const tint = { neutral: 'text-indigo/70', teal: 'text-teal', amber: 'text-amber' }[tone]
   return (
-    <div>
-      <div className="text-xs uppercase tracking-wide text-navy/60">{label}</div>
-      <div className="text-xl font-semibold">{value}</div>
+    <div className="rounded-[3px] border border-line bg-white px-4 py-3 shadow-card">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">{label}</span>
+        <Icon className={`size-4 ${tint}`} strokeWidth={2.2} aria-hidden />
+      </div>
+      <div className="mt-1 text-[24px] font-semibold tracking-tight text-navy tabular-nums">{value}</div>
     </div>
   )
 }
 
 function CheckButton({ active, tone, onClick }: { active: boolean; tone: 'pass' | 'fail'; onClick: () => void }) {
   const on = tone === 'pass' ? 'bg-teal text-white' : 'bg-amber text-white'
+  const Icon = tone === 'pass' ? Check : X
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
       aria-label={tone}
-      className={`h-5 w-5 rounded-full border text-[10px] ${active ? on : 'border-navy/30 text-navy/40'}`}
+      className={`flex h-6 w-7 items-center justify-center transition ${active ? on : 'text-navy/35 hover:bg-canvas hover:text-navy'}`}
     >
-      {tone === 'pass' ? '✓' : '✗'}
+      <Icon className="size-3.5" strokeWidth={2.8} aria-hidden />
     </button>
   )
 }

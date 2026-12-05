@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { AudioLines, Check, Mic, MicOff, Phone, PhoneOff } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { BrandMark } from '../components/AppHeader.tsx'
 import { useParams } from 'react-router'
 import { AudioEngine } from '../lib/audio.ts'
 import {
@@ -21,25 +23,37 @@ const END_GRACE_MS = 3000
 const LABELS: Record<Lang, Record<string, string>> = {
   hi: {
     call: 'RozCare को कॉल करें',
+    tap: 'बात शुरू करने के लिए दबाएँ',
     connecting: 'जोड़ रहे हैं…',
-    end: 'कॉल खत्म करें',
+    speaking: 'RozCare बोल रही है',
+    listening: 'सुन रही है… आप बोलिए',
+    end: 'कॉल खत्म',
     mute: 'म्यूट',
     unmute: 'अनम्यूट',
     ended: 'कॉल खत्म हुई',
+    again: 'फिर से कॉल करें',
     you: 'आप',
-    noted: 'दर्ज किया',
+    noted: 'दर्ज कर लिया',
     informed: 'दीदी को बता दिया',
+    hello: 'नमस्ते',
+    checkin: 'आज की बातचीत',
   },
   en: {
     call: 'Call RozCare',
+    tap: 'Tap to start your check-in',
     connecting: 'Connecting…',
-    end: 'End call',
+    speaking: 'RozCare is speaking',
+    listening: 'Listening… go ahead',
+    end: 'End',
     mute: 'Mute',
     unmute: 'Unmute',
     ended: 'Call ended',
+    again: 'Call again',
     you: 'You',
     noted: 'Noted',
     informed: 'Care manager informed',
+    hello: 'Namaste',
+    checkin: 'Daily check-in',
   },
 }
 
@@ -233,104 +247,197 @@ export default function Call() {
   const lastLatency = latencies[latencies.length - 1]
   const medianMs = median(replyTimes)
 
+  const firstName = elder?.name.split(' ')[0]
+  const orbLabel = status === 'connecting' ? t.connecting : agentSpeaking ? t.speaking : muted ? t.unmute : t.listening
+
   return (
-    <div className="mx-auto flex min-h-full max-w-xl flex-col gap-6 p-5">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-navy">RozCare</h1>
-          {elder && (
-            <p className="text-sm text-navy/60">
-              {elder.name}, {elder.city}
+    <div className="relative min-h-dvh overflow-hidden bg-navy-deep text-white">
+      <div
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_420px_at_50%_-10%,rgb(104_114_255/0.45),transparent),radial-gradient(500px_400px_at_100%_100%,rgb(31_169_138/0.12),transparent)]"
+        aria-hidden
+      />
+      <div className="relative mx-auto flex min-h-dvh max-w-lg flex-col px-5 pt-5 pb-4">
+        <header className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <BrandMark />
+            <span className="text-[17px] font-semibold tracking-tight">RozCare</span>
+          </div>
+          <div className="flex rounded-full bg-white/[0.07] p-1 ring-1 ring-white/10 ring-inset" role="group" aria-label="Language">
+            {(['hi', 'en'] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                disabled={inCall}
+                onClick={() => setLang(code)}
+                aria-pressed={lang === code}
+                className={`h-9 rounded-full px-4 text-[14px] font-semibold transition ${
+                  lang === code ? 'bg-white text-navy shadow' : 'text-white/65 hover:text-white'
+                } disabled:opacity-60`}
+              >
+                {code === 'hi' ? 'हिंदी' : 'English'}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        <section className="mt-10 text-center">
+          <p className={`text-[13px] font-semibold text-white/45 ${lang === 'en' ? 'tracking-[0.14em] uppercase' : 'text-[15px]'}`}>
+            {t.checkin}
+          </p>
+          <h1 className="mt-2 text-[34px] leading-tight font-semibold tracking-tight">
+            {t.hello}
+            {firstName ? `, ${firstName} ji` : ''}
+          </h1>
+          {elder && <p className="mt-1 text-[15px] text-white/50">{elder.city}</p>}
+        </section>
+
+        <section className="flex flex-col items-center py-10">
+          {!inCall ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void startCall()}
+                className="group relative flex size-48 items-center justify-center rounded-full focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white/40"
+                aria-label={t.call}
+              >
+                <span className="absolute inset-0 animate-ripple rounded-full bg-indigo/50" aria-hidden />
+                <span className="absolute inset-0 animate-ripple rounded-full bg-indigo/40 [animation-delay:1.3s]" aria-hidden />
+                <span className="relative flex size-48 items-center justify-center rounded-full bg-linear-to-b from-[#8a92ff] to-indigo shadow-[0_20px_60px_-10px] shadow-indigo/70 ring-1 ring-white/25 ring-inset transition group-active:scale-95">
+                  <Phone className="size-16" strokeWidth={1.8} aria-hidden />
+                </span>
+              </button>
+              <p className="mt-7 text-[22px] font-semibold">{t.call}</p>
+              <p className="mt-1 text-[15px] text-white/50">{status === 'ended' ? t.ended : t.tap}</p>
+            </>
+          ) : (
+            <>
+              <div className="relative flex size-48 items-center justify-center" aria-live="polite">
+                {agentSpeaking && (
+                  <>
+                    <span className="absolute inset-0 animate-ripple rounded-full bg-indigo/55" aria-hidden />
+                    <span className="absolute inset-0 animate-ripple rounded-full bg-indigo/45 [animation-delay:0.9s]" aria-hidden />
+                  </>
+                )}
+                <span
+                  className={`relative flex size-48 items-center justify-center rounded-full ring-1 ring-white/20 ring-inset transition-all duration-500 ${
+                    agentSpeaking
+                      ? 'animate-breathe bg-linear-to-b from-[#8a92ff] to-indigo shadow-[0_20px_70px_-10px] shadow-indigo'
+                      : muted
+                        ? 'bg-amber/90 shadow-[0_20px_60px_-15px] shadow-amber/60'
+                        : 'bg-white/[0.08] shadow-[inset_0_0_40px] shadow-indigo/30'
+                  }`}
+                >
+                  {status === 'connecting' ? (
+                    <span className="size-10 animate-spin rounded-full border-4 border-white/25 border-t-white" aria-hidden />
+                  ) : agentSpeaking ? (
+                    <AudioLines className="size-16" strokeWidth={1.8} aria-hidden />
+                  ) : muted ? (
+                    <MicOff className="size-14" strokeWidth={1.8} aria-hidden />
+                  ) : (
+                    <Mic className="size-14 text-white/90" strokeWidth={1.8} aria-hidden />
+                  )}
+                </span>
+              </div>
+              <p className="mt-7 text-[20px] font-semibold">{orbLabel}</p>
+            </>
+          )}
+
+          {toast && (
+            <p className="mt-5 inline-flex animate-rise items-center gap-2 rounded-full bg-teal px-5 py-2 text-[16px] font-semibold shadow-lg shadow-teal/30">
+              <Check className="size-5" strokeWidth={3} aria-hidden /> {t[toast]}
             </p>
           )}
-        </div>
-        <div className="flex overflow-hidden rounded-full border border-navy/20 text-sm">
-          {(['hi', 'en'] as const).map((code) => (
-            <button
-              key={code}
-              type="button"
-              disabled={inCall}
-              onClick={() => setLang(code)}
-              className={`px-4 py-2 ${lang === code ? 'bg-navy text-white' : 'text-navy'} disabled:opacity-60`}
-            >
-              {code === 'hi' ? 'हिंदी' : 'English'}
-            </button>
-          ))}
-        </div>
-      </header>
+          {error && (
+            <p className="mt-5 rounded-[3px] bg-amber/15 px-4 py-2 text-center text-[15px] font-medium text-amber ring-1 ring-amber/30 ring-inset">
+              {error}
+            </p>
+          )}
+        </section>
 
-      <div className="flex flex-col items-center gap-4 py-4">
-        {!inCall ? (
-          <button
-            type="button"
-            onClick={() => void startCall()}
-            className="h-44 w-44 rounded-full bg-indigo text-xl font-semibold text-white shadow-lg active:scale-95"
-          >
-            {t.call}
-          </button>
-        ) : (
-          <div
-            className={`flex h-44 w-44 items-center justify-center rounded-full text-lg font-semibold text-white transition-colors ${
-              agentSpeaking ? 'bg-indigo' : 'bg-navy'
-            } ${agentSpeaking ? 'animate-pulse' : ''}`}
-          >
-            {status === 'connecting' ? t.connecting : agentSpeaking ? 'RozCare…' : '🎙️'}
-          </div>
+        {captions.length > 0 && (
+          <section aria-live="polite" className="flex flex-col gap-4 rounded-[3px] bg-white/[0.05] p-5 ring-1 ring-white/10 ring-inset backdrop-blur">
+            {captions.slice(-4).map((c, i, shown) => (
+              <p
+                key={`${captions.length}-${i}`}
+                className={`text-[22px] leading-snug transition-opacity ${
+                  c.speaker === 'agent' ? 'text-white' : 'text-[#c9ccff]'
+                } ${i < shown.length - 2 ? 'opacity-45' : ''}`}
+              >
+                <span className={`mb-0.5 block text-[12px] font-semibold text-white/40 ${c.speaker === 'agent' || lang === 'en' ? 'tracking-[0.12em] uppercase' : ''}`}>
+                  {c.speaker === 'agent' ? 'RozCare' : t.you}
+                </span>
+                {c.text}
+              </p>
+            ))}
+          </section>
         )}
 
         {inCall && (
-          <div className="flex gap-3">
-            <button
-              type="button"
+          <div className="mt-8 flex items-start justify-center gap-12">
+            <RoundButton
+              label={muted ? t.unmute : t.mute}
               onClick={toggleMute}
               disabled={status !== 'live'}
-              className={`rounded-full px-6 py-3 text-lg font-medium ${
-                muted ? 'bg-amber text-white' : 'border border-navy/30 text-navy'
-              } disabled:opacity-50`}
+              className={muted ? 'bg-amber text-navy' : 'bg-white/10 text-white ring-1 ring-white/15 ring-inset hover:bg-white/15'}
             >
-              {muted ? t.unmute : t.mute}
-            </button>
-            <button
-              type="button"
+              {muted ? <MicOff className="size-7" aria-hidden /> : <Mic className="size-7" aria-hidden />}
+            </RoundButton>
+            <RoundButton
+              label={t.end}
               onClick={endCall}
               disabled={status === 'ending'}
-              className="rounded-full bg-ink px-6 py-3 text-lg font-medium text-white disabled:opacity-50"
+              className="bg-critical text-white shadow-lg shadow-critical/40 hover:brightness-110"
             >
-              {t.end}
-            </button>
+              <PhoneOff className="size-7" aria-hidden />
+            </RoundButton>
           </div>
         )}
-        {toast && (
-          <p className="rounded-full bg-teal px-4 py-1 text-sm font-medium text-white">✓ {t[toast]}</p>
-        )}
-        {status === 'ended' && <p className="text-lg text-teal">{t.ended}</p>}
-        {error && <p className="text-center font-medium text-amber">{error}</p>}
+
+        <footer className="mt-auto pt-8 text-center text-[11px] leading-relaxed text-white/30 tabular-nums">
+          {replyTimes.length > 0 && (
+            <>
+              Time to first audio: last {lastLatency ? `${lastLatency.ttfa_ms} ms` : '–'} · median {medianMs ?? '–'} ms
+              over {replyTimes.length} turn{replyTimes.length > 1 ? 's' : ''} · barge-ins {bargeIns}
+              {summary && (
+                <>
+                  {' · '}p90 {summary.ttfa_p90_ms ?? '–'} ms
+                </>
+              )}
+              <br />
+            </>
+          )}
+          RozCare is an AI assistant, not a doctor. In an emergency call 112.
+        </footer>
       </div>
+    </div>
+  )
+}
 
-      <section aria-live="polite" className="flex flex-col gap-3">
-        {captions.slice(-6).map((c, i) => (
-          <p
-            key={`${captions.length}-${i}`}
-            className={`text-2xl leading-snug ${c.speaker === 'agent' ? 'text-navy' : 'text-ink/60'}`}
-          >
-            <span className="mr-2 text-sm font-semibold uppercase tracking-wide text-indigo">
-              {c.speaker === 'agent' ? 'RozCare' : t.you}
-            </span>
-            {c.text}
-          </p>
-        ))}
-      </section>
-
-      <footer className="mt-auto border-t border-navy/10 pt-3 font-mono text-xs text-navy/60">
-        time to first audio: last {lastLatency ? `${lastLatency.ttfa_ms} ms (${lastLatency.source})` : '–'}
-        {' · '}median {medianMs ?? '–'} ms over {replyTimes.length} turns · barge-ins {bargeIns}
-        {summary && (
-          <>
-            {' · '}p90 {summary.ttfa_p90_ms ?? '–'} ms · audio in {summary.audio_in_s}s / out{' '}
-            {summary.audio_out_s}s
-          </>
-        )}
-      </footer>
+function RoundButton({
+  label,
+  onClick,
+  disabled,
+  className,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  className: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={label}
+        className={`flex size-18 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${className}`}
+      >
+        {children}
+      </button>
+      <span className="text-[14px] font-medium text-white/70">{label}</span>
     </div>
   )
 }
