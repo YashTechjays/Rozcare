@@ -149,6 +149,7 @@ class CallSession:
         self._muted = False
         self._live: Any = None
         self._side_tasks: set[asyncio.Task[Any]] = set()
+        self._tool_lock = asyncio.Lock()
         self._end_requested = False
         self._hangup_pending = False
         self._turn_boundary = True  # next transcript text starts a new entry
@@ -281,9 +282,10 @@ class CallSession:
             self._log("go_away", time_left=str(msg.go_away.time_left))
             await self._emit({"type": "warning", "message": "Live session ending soon"})
 
-        if msg.tool_call is not None:
-            for call in msg.tool_call.function_calls or []:
-                self._side(self._run_tool(call), f"tool-{call.name}")
+        if msg.tool_call is not None and msg.tool_call.function_calls:
+            # Off the receive loop, so audio keeps flowing; in order, so check_rules sees the
+            # symptom that was logged in the same batch.
+            self._side(self._run_tools(list(msg.tool_call.function_calls)), "tools")
 
         if msg.tool_call_cancellation is not None:
             # Our tools finish in milliseconds; a cancelled call has usually already run.
@@ -324,21 +326,23 @@ class CallSession:
                 await self._emit({"type": "agent_hangup"})
                 asyncio.get_running_loop().call_later(HANGUP_FALLBACK_S, self.close)
 
-    async def _run_tool(self, call: Any) -> None:
-        name = call.name or ""
-        args = dict(call.args or {})
-        self._log("tool_call", tool=name, args=args)
-        if self._tool_runner is None:
-            result: dict[str, Any] = {"status": "error", "error": "tools are not available"}
-        else:
-            result = await self._tool_runner(name, args)
+    async def _run_tools(self, calls: list[Any]) -> None:
+        responses: list[types.FunctionResponse] = []
+        async with self._tool_lock:
+            for call in calls:
+                name = call.name or ""
+                args = dict(call.args or {})
+                self._log("tool_call", tool=name, args=args)
+                if self._tool_runner is None:
+                    result: dict[str, Any] = {"status": "error", "error": "tools are not available"}
+                else:
+                    result = await self._tool_runner(name, args)
+                responses.append(types.FunctionResponse(id=call.id, name=name, response=result))
+                await self._emit({"type": "tool", "name": name, "status": result.get("status")})
         live = self._live
         if live is None:
             return
-        await live.send_tool_response(
-            function_responses=[types.FunctionResponse(id=call.id, name=name, response=result)]
-        )
-        await self._emit({"type": "tool", "name": name, "status": result.get("status")})
+        await live.send_tool_response(function_responses=responses)
         if self._end_requested:
             self._hangup_pending = True
 

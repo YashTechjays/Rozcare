@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,8 +24,8 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    if settings.store_backend == "memory" and await seed_if_empty(get_store()):
-        log.info("seeded the local memory store with synthetic elders")
+    if await seed_if_empty(get_store()):
+        log.info("seeded the empty %s store with synthetic elders", settings.store_backend)
     yield
 
 
@@ -52,6 +52,8 @@ if settings.frontend_dist and (dist := Path(settings.frontend_dist)).is_dir():
 
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str) -> FileResponse:
+        if path.startswith(("api/", "ws/")):
+            raise HTTPException(404, "not found")
         file = dist / path
         if path and file.is_file() and dist in file.resolve().parents:
             return FileResponse(file)

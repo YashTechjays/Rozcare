@@ -306,3 +306,57 @@ def test_consecutive_agent_turns_are_separate_transcript_entries() -> None:
 
     session, *_ = run_session(turns, after_greeting=nothing)
     assert [t["text"] for t in session.transcript] == ["Namaste ji.", "Achhi khabar hai."]
+
+
+def test_parallel_function_calls_run_in_order_with_one_response() -> None:
+    order: list[str] = []
+    responses: list = []
+
+    async def runner(name: str, args: dict) -> dict:
+        if name == "log_symptom":
+            await asyncio.sleep(0.05)  # a slow write must still finish before check_rules runs
+        order.append(name)
+        return {"status": "ok"}
+
+    class ToolLive(FakeLive):
+        async def send_tool_response(self, **kwargs):
+            responses.append(kwargs["function_responses"])
+            self.gate.set()
+
+        async def receive(self):
+            turn = self.turns.pop(0) if self.turns else []
+            if not turn:
+                await self.gate.wait()  # close only after the tool response went out
+            for msg in turn:
+                yield msg
+
+    batch = types.LiveServerMessage(
+        tool_call=types.LiveServerToolCall(
+            function_calls=[
+                types.FunctionCall(id="a", name="log_symptom", args={}),
+                types.FunctionCall(id="b", name="check_rules", args={}),
+            ]
+        )
+    )
+    gate = asyncio.Event()
+    live = ToolLive([[batch], []], gate)
+
+    @asynccontextmanager
+    async def connector(config):
+        yield live
+
+    async def sink(_):
+        return None
+
+    session = CallSession(
+        "c",
+        "hi",
+        on_audio=sink,
+        on_event=sink,
+        settings=Settings(_env_file=None),
+        connector=connector,
+        tool_runner=runner,
+    )
+    asyncio.run(asyncio.wait_for(session.run(), timeout=5))
+    assert order == ["log_symptom", "check_rules"]
+    assert [[r.id for r in batch] for batch in responses] == [["a", "b"]]

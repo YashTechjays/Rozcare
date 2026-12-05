@@ -48,3 +48,61 @@ Short log of choices made while building. Newest at the bottom of each day.
   average. Playback runs in a 24 kHz `AudioContext`, through a `MediaStreamDestination` into an
   `<audio>` element so the agent's voice stays in the browser's echo-cancellation reference; if
   that element refuses to play, it falls back to the context output.
+
+### Steps 3–7: tools, store, rules, Freshdesk, console, deploy
+
+- **Store backends.** `STORE_BACKEND=firestore` in the cloud; `memory` (a JSON file in
+  `backend/.data/`) for local dev and tests, so the demo runs without GCP. Queries are equality
+  filters with sorting in Python, so Firestore needs no composite indexes. The app seeds the 5
+  synthetic elders and 1 care manager on startup whenever the store is empty.
+- **Read-back is enforced in code too.** `log_dose` / `log_symptom` / `log_mood` take a required
+  `elder_confirmed` boolean (an addition to the brief's argument lists). The tool refuses with
+  "read it back first" when it is false. The prompt still carries the read-back script; the flag
+  makes the confirmation visible in the audit row.
+- **Alert levels are the rules engine's, not the model's.** `raise_alert(level, reason)` re-runs
+  the rules and stores the rules' level, rule id and reason; the model's level and reason are
+  kept as `agent_level` / `agent_reason`. If the rules are green it refuses. Emergencies work
+  because the agent logs the symptom first, and R-01 then fires red.
+- **Rule matching.** R-07's dose condition does not require `taken=true` (the JSON shape doesn't
+  say), so a missed BP dose plus dizziness also fires. `any_of` is a case-insensitive substring
+  match on the symptom text, so "dizziness (chakkar)" matches. "Today" is the date in
+  `TIMEZONE` (Asia/Kolkata).
+- **Medicine matching.** The spoken medicine is mapped to the care plan by name; "BP tablet"
+  wording maps to the elder's antihypertensive. That match supplies `medicine_class` for the
+  rules.
+- **Callback time.** Red: now + 30 min; amber: now + 120 min (env), rounded up to the quarter
+  hour, in IST. The agent is told to say exactly that and nothing more.
+- **Freshdesk.** The requester is the (synthetic) elder by name and phone. Priority: red=4,
+  amber=3; status Open. A visit request adds a private note and sets the ticket to Pending (3).
+  A visit decision adds a note and sets it back to Open (2). Closing an alert as not needed
+  resolves the ticket (4). 3 tries with exponential backoff on 429/5xx/network errors; 4xx is
+  not retried. On failure the alert is marked `sync_failed`, and the console shows it with a
+  retry link. A visit note waits for its alert's ticket creation to finish.
+- **Console approvals.** Alert-queue cards have "Approve visit / Reject" for a pending visit and
+  "Acknowledge / Close as not needed" for the alert. If the call is still live, an approval is
+  pushed into the conversation as a text update so the agent tells the elder.
+- **Ending a call.** `end_call` saves the summary and sets a flag. After the next agent
+  `turn_complete` the browser gets `agent_hangup`, and it hangs up once its playback queue
+  drains. The server closes anyway after 20 s.
+- **Latency scope.** Turns triggered by the greeting cue or a pushed update are measured from that
+  push and labelled `kickoff` / `update`; only replies to the elder (`rms` / `vad`) count in
+  median and p90.
+- **Cost estimate.** `cost_inr = (in_min × RATE_AUDIO_IN + out_min × RATE_AUDIO_OUT) × INR_PER_USD
+  + tel_min × RATE_TELEPHONY_INR_PER_MIN`. Telephony is already in INR, so it is not multiplied by
+  INR_PER_USD (a deviation from the brief's formula, matching the env var's unit). Web calls have
+  zero telephony minutes. It is labelled an estimate in the UI.
+- **Family summary.** After a completed call, Gemini Flash (`GEMINI_TEXT_MODEL`) writes 2–3
+  sentences for the first family contact; the result is stored as a console notification
+  (`channel: console`). No SMS in this build. If the model is unset or fails, a template is used.
+- **Live updates.** One in-process event bus feeds `/api/events` (SSE). The console refetches on
+  events (debounced 250 ms) rather than patching state. A call going live is auto-selected.
+- **Deploy shape.** One Cloud Run service serves FastAPI, the WebSockets, SSE and the built
+  frontend, so everything is same-origin. `max-instances=1`: live sessions and the SSE bus are
+  in process memory, which is fine for a demo; scaling out needs a shared bus (Pub/Sub) and
+  sticky calls. Min 1 instance, session affinity, 3600 s timeout, CPU always allocated.
+- **Test page (P1).** The 12 scenarios live in `backend/app/test_scenarios.json`. Results are
+  stored in the `test_runs` collection; latency, alerts, doses and ticket are read from the linked
+  call.
+- **Not built (P1).** Exotel AgentStream phone calls, Cloud Scheduler `/calls/schedule-run` and
+  SMS. They need telephony credentials and their protocol docs; the web call covers the demo.
+  `CallSession` is transport-agnostic, so an Exotel adapter can be added later.
