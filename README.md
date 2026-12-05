@@ -4,7 +4,7 @@ A Gemini Live voice agent that calls elders every day in Hindi or English (and H
 medicines, meals, mood and symptoms, reads every entry back before saving, and escalates through a
 deterministic rules engine to a care manager. Prototype for *Build with Google Gemini*.
 
-> Status: **build step 1 (skeleton)**. See `CLAUDE.md` §13 for the build order and
+> Status: **build step 2 (live voice loop)**. See `CLAUDE.md` §13 for the build order and
 > `DECISIONS.md` for choices made along the way. All data is synthetic.
 
 ## Prerequisites
@@ -35,7 +35,19 @@ cd backend && uv run uvicorn app.main:app --reload --port 8000
 cd frontend && npm run dev
 ```
 
-Open http://localhost:5173. The console shows backend health.
+Open http://localhost:5173. The console shows backend health. "Start web call" opens
+`/call/demo`: tap **Call RozCare**, allow the mic, and talk in Hindi or English. Talk over the
+agent to interrupt it. Use Chrome on a desktop or a phone (a mic needs `localhost` or HTTPS).
+
+Headless check of credentials and model (no browser):
+
+```bash
+cd backend && uv run python -m app.live.smoke --lang hi --wav /tmp/greeting.wav
+```
+
+Per-turn time to first audio is logged by the backend as JSON (`"event": "turn_latency"`) and shown
+at the bottom of the call page. The end-of-call summary (`"event": "call_end"`) has the median, p90
+and the barge-in count.
 
 ## Checks
 
@@ -43,6 +55,12 @@ Open http://localhost:5173. The console shows backend health.
 cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check .
 cd frontend && npm run build && npm run lint
 ```
+
+## Call socket protocol
+
+`/ws/call/{call_id}?lang=hi|en`: binary frames carry PCM16 mono audio (16 kHz up, 24 kHz down);
+text frames carry JSON control messages (`end`, `mute` up; `ready`, `transcript`, `latency`,
+`interrupted`, `turn_complete`, `error`, `closed` down). See `backend/app/adapters/web.py`.
 
 ## Layout
 

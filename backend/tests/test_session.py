@@ -1,0 +1,220 @@
+"""CallSession against a scripted fake Live session (no network)."""
+
+import asyncio
+from contextlib import asynccontextmanager
+from typing import Any
+
+import numpy as np
+from google.genai import types
+
+from app.config import Settings
+from app.live.prompts import KICKOFF_TEXT
+from app.live.session import CallSession, build_live_config
+
+SPEECH = np.full(320, 3000, dtype="<i2").tobytes()
+AGENT_AUDIO = np.full(480, 1000, dtype="<i2").tobytes()
+
+
+def audio_msg(data: bytes = AGENT_AUDIO) -> types.LiveServerMessage:
+    part = types.Part(inline_data=types.Blob(data=data, mime_type="audio/pcm;rate=24000"))
+    return types.LiveServerMessage(
+        server_content=types.LiveServerContent(model_turn=types.Content(role="model", parts=[part]))
+    )
+
+
+def content_msg(**fields: Any) -> types.LiveServerMessage:
+    return types.LiveServerMessage(server_content=types.LiveServerContent(**fields))
+
+
+class FakeLive:
+    """Each receive() call yields the next scripted turn; an empty turn means the server closed."""
+
+    def __init__(self, turns: list[list[types.LiveServerMessage]], gate: asyncio.Event) -> None:
+        self.turns = turns
+        self.gate = gate  # released once the test has pushed its mic audio
+        self.sent: list[dict[str, Any]] = []
+
+    async def send_realtime_input(self, **kwargs: Any) -> None:
+        self.sent.append(kwargs)
+
+    async def receive(self):
+        if len(self.sent) == 1:  # only the kickoff so far: deliver the greeting turn
+            pass
+        else:
+            await self.gate.wait()
+        turn = self.turns.pop(0) if self.turns else []
+        for msg in turn:
+            yield msg
+
+
+def run_session(turns, *, after_greeting=None, settings=None):
+    audio_out: list[bytes] = []
+    events: list[dict] = []
+    gate = asyncio.Event()
+    live = FakeLive(turns, gate)
+
+    @asynccontextmanager
+    async def connector(config):
+        assert config.response_modalities == [types.Modality.AUDIO]
+        yield live
+
+    async def on_audio(chunk: bytes) -> None:
+        audio_out.append(chunk)
+
+    async def on_event(event: dict) -> None:
+        events.append(event)
+        if event["type"] == "turn_complete" and not gate.is_set():
+            if after_greeting:
+                after_greeting(session)
+            gate.set()
+
+    session = CallSession(
+        "test-call",
+        "hi",
+        on_audio=on_audio,
+        on_event=on_event,
+        settings=settings or Settings(_env_file=None),
+        connector=connector,
+    )
+
+    async def main() -> None:
+        await asyncio.wait_for(session.run(), timeout=5)
+
+    asyncio.run(main())
+    return session, live, audio_out, events
+
+
+def types_of(events: list[dict]) -> list[str]:
+    return [e["type"] for e in events]
+
+
+def test_greeting_audio_transcript_and_latency_are_forwarded() -> None:
+    turns = [
+        [
+            audio_msg(),
+            content_msg(output_transcription=types.Transcription(text="Namaste ji")),
+            content_msg(turn_complete=True),
+        ]
+    ]
+    session, live, audio_out, events = run_session(turns)
+
+    assert live.sent[0] == {"text": KICKOFF_TEXT}
+    assert audio_out == [AGENT_AUDIO]
+    kinds = types_of(events)
+    assert kinds[0] == "ready"
+    assert kinds[-1] == "closed"
+    latency = next(e for e in events if e["type"] == "latency")
+    assert latency["source"] == "kickoff"
+    assert {"type": "transcript", "speaker": "agent", "text": "Namaste ji"} in events
+    assert session.transcript == [{"speaker": "agent", "text": "Namaste ji"}]
+
+
+def test_barge_in_is_forwarded_and_counted() -> None:
+    turns = [
+        [audio_msg(), content_msg(turn_complete=True)],
+        [
+            content_msg(input_transcription=types.Transcription(text="ruko ")),
+            content_msg(input_transcription=types.Transcription(text="ek minute")),
+            audio_msg(),
+            content_msg(interrupted=True),
+        ],
+    ]
+
+    def speak(session: CallSession) -> None:
+        for _ in range(5):
+            session.push_audio(SPEECH)
+
+    session, live, _, events = run_session(turns, after_greeting=speak)
+
+    assert "interrupted" in types_of(events)
+    closed = events[-1]
+    assert closed["type"] == "closed"
+    assert closed["summary"]["barge_ins"] == 1
+    assert closed["summary"]["turns_measured"] == 1
+    # mic audio reached the Live API as 16 kHz PCM blobs
+    blobs = [s["audio"] for s in live.sent if "audio" in s]
+    assert blobs and all(b.mime_type == "audio/pcm;rate=16000" for b in blobs)
+    assert b"".join(b.data for b in blobs) == SPEECH * 5
+    # streaming transcript chunks from the same speaker are merged
+    assert {"speaker": "user", "text": "ruko ek minute"} in session.transcript
+
+
+def test_mute_sends_stream_end_and_drops_audio() -> None:
+    turns = [[audio_msg(), content_msg(turn_complete=True)], []]
+
+    def mute(session: CallSession) -> None:
+        session.set_muted(True)
+        session.push_audio(SPEECH)  # ignored while muted
+
+    _, live, _, _ = run_session(turns, after_greeting=mute)
+    assert {"audio_stream_end": True} in live.sent
+    assert not any("audio" in s for s in live.sent)
+
+
+def test_connection_error_is_reported_to_client() -> None:
+    events: list[dict] = []
+
+    @asynccontextmanager
+    async def broken(config):
+        raise ConnectionError("auth failed")
+        yield  # pragma: no cover
+
+    async def on_event(event: dict) -> None:
+        events.append(event)
+
+    async def noop(_: bytes) -> None:
+        return None
+
+    session = CallSession(
+        "c",
+        "en",
+        on_audio=noop,
+        on_event=on_event,
+        settings=Settings(_env_file=None),
+        connector=broken,
+    )
+    asyncio.run(session.run())
+    assert types_of(events) == ["error", "closed"]
+    assert "auth failed" in events[0]["message"]
+
+
+def test_live_config_options() -> None:
+    base = build_live_config(Settings(_env_file=None), "hi")
+    assert base.speech_config is None
+    assert base.realtime_input_config is None
+    assert base.input_audio_transcription is not None
+    assert "Hindi" in str(base.system_instruction)
+
+    tuned = build_live_config(
+        Settings(
+            _env_file=None,
+            gemini_voice_name="Aoede",
+            live_set_language_code=True,
+            live_vad_silence_ms=600,
+        ),
+        "en",
+    )
+    assert tuned.speech_config.language_code == "en-US"
+    assert tuned.speech_config.voice_config.prebuilt_voice_config.voice_name == "Aoede"
+    aad = tuned.realtime_input_config.automatic_activity_detection
+    assert aad.silence_duration_ms == 600
+
+
+def test_missing_credentials_raise_clear_config_errors() -> None:
+    import pytest
+
+    from app.live.session import LiveConfigError, make_genai_client
+
+    with pytest.raises(LiveConfigError, match="GOOGLE_CLOUD_PROJECT"):
+        make_genai_client(
+            Settings(
+                _env_file=None,
+                google_genai_use_vertexai=True,
+                google_cloud_project="",
+                google_cloud_location="",
+            )
+        )
+    with pytest.raises(LiveConfigError, match="GEMINI_API_KEY"):
+        make_genai_client(
+            Settings(_env_file=None, google_genai_use_vertexai=False, gemini_api_key="")
+        )

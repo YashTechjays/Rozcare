@@ -1,19 +1,273 @@
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
+import { AudioEngine } from '../lib/audio.ts'
+import {
+  callSocketUrl,
+  type CallSummary,
+  type Lang,
+  type LatencyEvent,
+  type ServerEvent,
+  type Speaker,
+} from '../lib/api.ts'
 
-// Placeholder: the elder call page gets wired to the live voice loop in step 2.
+type Status = 'idle' | 'connecting' | 'live' | 'ending' | 'ended' | 'error'
+type Caption = { speaker: Speaker; text: string }
+
+const END_GRACE_MS = 3000
+
+const LABELS: Record<Lang, Record<string, string>> = {
+  hi: {
+    call: 'RozCare को कॉल करें',
+    connecting: 'जोड़ रहे हैं…',
+    end: 'कॉल खत्म करें',
+    mute: 'म्यूट',
+    unmute: 'अनम्यूट',
+    ended: 'कॉल खत्म हुई',
+    you: 'आप',
+  },
+  en: {
+    call: 'Call RozCare',
+    connecting: 'Connecting…',
+    end: 'End call',
+    mute: 'Mute',
+    unmute: 'Unmute',
+    ended: 'Call ended',
+    you: 'You',
+  },
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[Math.ceil(sorted.length / 2) - 1]
+}
+
 export default function Call() {
-  const { elderId } = useParams()
+  const { elderId = 'demo' } = useParams()
+  const [lang, setLang] = useState<Lang>('hi')
+  const [status, setStatus] = useState<Status>('idle')
+  const [captions, setCaptions] = useState<Caption[]>([])
+  const [latencies, setLatencies] = useState<LatencyEvent[]>([])
+  const [bargeIns, setBargeIns] = useState(0)
+  const [agentSpeaking, setAgentSpeaking] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [summary, setSummary] = useState<CallSummary | null>(null)
+
+  const engineRef = useRef<AudioEngine | null>(null)
+  const wsRef = useRef<WebSocket | null>(null)
+  const errorRef = useRef<string | null>(null)
+  const cancelledRef = useRef(false)
+
+  useEffect(
+    () => () => {
+      wsRef.current?.close()
+      void engineRef.current?.stop()
+    },
+    [],
+  )
+
+  const fail = (message: string) => {
+    errorRef.current = message
+    setError(message)
+  }
+
+  const handleEvent = (event: ServerEvent, engine: AudioEngine) => {
+    switch (event.type) {
+      case 'ready':
+        setStatus('live')
+        break
+      case 'interrupted':
+        engine.flush() // barge-in: stop the agent's voice now
+        setBargeIns((n) => n + 1)
+        break
+      case 'transcript':
+        setCaptions((prev) => {
+          const last = prev[prev.length - 1]
+          if (last && last.speaker === event.speaker) {
+            return [...prev.slice(0, -1), { ...last, text: last.text + event.text }]
+          }
+          return [...prev, { speaker: event.speaker, text: event.text }]
+        })
+        break
+      case 'latency':
+        setLatencies((prev) => [...prev, event])
+        break
+      case 'error':
+        fail(event.message)
+        break
+      case 'closed':
+        setSummary(event.summary)
+        break
+    }
+  }
+
+  const startCall = async () => {
+    setStatus('connecting')
+    setCaptions([])
+    setLatencies([])
+    setBargeIns(0)
+    setSummary(null)
+    setMuted(false)
+    setError(null)
+    errorRef.current = null
+    cancelledRef.current = false
+
+    const engine = new AudioEngine()
+    engineRef.current = engine
+    let ws: WebSocket | null = null
+    try {
+      // Audio first (inside the tap), so the agent's greeting is never dropped.
+      await engine.start(
+        (frame) => {
+          if (ws?.readyState === WebSocket.OPEN) ws.send(frame)
+        },
+        (state) => setAgentSpeaking(state === 'playing'),
+      )
+    } catch (e) {
+      await engine.stop()
+      if (cancelledRef.current) return
+      fail(`Microphone unavailable: ${String(e)}`)
+      setStatus('error')
+      return
+    }
+    if (cancelledRef.current) {
+      // the caller pressed End while the mic permission prompt was still open
+      await engine.stop()
+      return
+    }
+
+    const callId = `${elderId}-${Date.now()}`
+    ws = new WebSocket(callSocketUrl(callId, lang))
+    ws.binaryType = 'arraybuffer'
+    wsRef.current = ws
+    ws.onmessage = (msg: MessageEvent<ArrayBuffer | string>) => {
+      if (msg.data instanceof ArrayBuffer) engine.play(msg.data)
+      else handleEvent(JSON.parse(msg.data) as ServerEvent, engine)
+    }
+    ws.onerror = () => fail('Connection to RozCare failed')
+    ws.onclose = () => {
+      void engine.stop()
+      setAgentSpeaking(false)
+      setStatus(errorRef.current ? 'error' : 'ended')
+    }
+  }
+
+  const endCall = () => {
+    const ws = wsRef.current
+    if (!ws || ws.readyState === WebSocket.CLOSED) {
+      // No socket yet: startCall sees the flag once the mic prompt resolves and tears down.
+      cancelledRef.current = true
+      setStatus('idle')
+      return
+    }
+    setStatus('ending')
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'end' }))
+    window.setTimeout(() => ws.close(), END_GRACE_MS)
+  }
+
+  const toggleMute = () => {
+    const next = !muted
+    setMuted(next)
+    engineRef.current?.setMuted(next)
+    const ws = wsRef.current
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'mute', on: next }))
+  }
+
+  const t = LABELS[lang]
+  const inCall = status === 'connecting' || status === 'live' || status === 'ending'
+  const replyTimes = latencies.filter((l) => l.source !== 'kickoff').map((l) => l.ttfa_ms)
+  const lastLatency = latencies[latencies.length - 1]
+  const medianMs = median(replyTimes)
+
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold text-navy">RozCare</h1>
-      <p className="text-navy/60">elder: {elderId}</p>
-      <button
-        type="button"
-        disabled
-        className="h-40 w-40 rounded-full bg-indigo text-xl font-semibold text-white opacity-50"
-      >
-        Call RozCare
-      </button>
+    <div className="mx-auto flex min-h-full max-w-xl flex-col gap-6 p-5">
+      <header className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold text-navy">RozCare</h1>
+        <div className="flex overflow-hidden rounded-full border border-navy/20 text-sm">
+          {(['hi', 'en'] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              disabled={inCall}
+              onClick={() => setLang(code)}
+              className={`px-4 py-2 ${lang === code ? 'bg-navy text-white' : 'text-navy'} disabled:opacity-60`}
+            >
+              {code === 'hi' ? 'हिंदी' : 'English'}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="flex flex-col items-center gap-4 py-4">
+        {!inCall ? (
+          <button
+            type="button"
+            onClick={() => void startCall()}
+            className="h-44 w-44 rounded-full bg-indigo text-xl font-semibold text-white shadow-lg active:scale-95"
+          >
+            {t.call}
+          </button>
+        ) : (
+          <div
+            className={`flex h-44 w-44 items-center justify-center rounded-full text-lg font-semibold text-white transition-colors ${
+              agentSpeaking ? 'bg-indigo' : 'bg-navy'
+            } ${agentSpeaking ? 'animate-pulse' : ''}`}
+          >
+            {status === 'connecting' ? t.connecting : agentSpeaking ? 'RozCare…' : '🎙️'}
+          </div>
+        )}
+
+        {inCall && (
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={toggleMute}
+              disabled={status !== 'live'}
+              className={`rounded-full px-6 py-3 text-lg font-medium ${
+                muted ? 'bg-amber text-white' : 'border border-navy/30 text-navy'
+              } disabled:opacity-50`}
+            >
+              {muted ? t.unmute : t.mute}
+            </button>
+            <button
+              type="button"
+              onClick={endCall}
+              disabled={status === 'ending'}
+              className="rounded-full bg-ink px-6 py-3 text-lg font-medium text-white disabled:opacity-50"
+            >
+              {t.end}
+            </button>
+          </div>
+        )}
+        {status === 'ended' && <p className="text-lg text-teal">{t.ended}</p>}
+        {error && <p className="text-center font-medium text-amber">{error}</p>}
+      </div>
+
+      <section aria-live="polite" className="flex flex-col gap-3">
+        {captions.slice(-6).map((c, i) => (
+          <p
+            key={`${captions.length}-${i}`}
+            className={`text-2xl leading-snug ${c.speaker === 'agent' ? 'text-navy' : 'text-ink/60'}`}
+          >
+            <span className="mr-2 text-sm font-semibold uppercase tracking-wide text-indigo">
+              {c.speaker === 'agent' ? 'RozCare' : t.you}
+            </span>
+            {c.text}
+          </p>
+        ))}
+      </section>
+
+      <footer className="mt-auto border-t border-navy/10 pt-3 font-mono text-xs text-navy/60">
+        time to first audio: last {lastLatency ? `${lastLatency.ttfa_ms} ms (${lastLatency.source})` : '–'}
+        {' · '}median {medianMs ?? '–'} ms over {replyTimes.length} turns · barge-ins {bargeIns}
+        {summary && (
+          <>
+            {' · '}p90 {summary.ttfa_p90_ms ?? '–'} ms · audio in {summary.audio_in_s}s / out{' '}
+            {summary.audio_out_s}s
+          </>
+        )}
+      </footer>
     </div>
   )
 }

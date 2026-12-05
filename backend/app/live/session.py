@@ -1,0 +1,295 @@
+"""CallSession: one live call.
+
+Owns the Gemini Live connection, the audio pumps in both directions, transcript capture and
+latency timing. It is transport-agnostic: an adapter (web now, Exotel in P1) pushes PCM16 16 kHz
+frames in with ``push_audio`` and receives PCM16 24 kHz chunks and JSON-able events through the
+``on_audio`` / ``on_event`` callbacks.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
+from typing import Any
+
+from google import genai
+from google.genai import types
+
+from app.config import Settings, get_settings
+from app.live.prompts import KICKOFF_TEXT, build_system_prompt
+from app.metrics import TurnTimer
+
+log = logging.getLogger("rozcare.live")
+
+AudioSink = Callable[[bytes], Awaitable[None]]
+EventSink = Callable[[dict[str, Any]], Awaitable[None]]
+Connector = Callable[[types.LiveConnectConfig], AbstractAsyncContextManager[Any]]
+
+INPUT_MIME = "audio/pcm;rate=16000"
+UPLINK_QUEUE_FRAMES = 50  # ~1 s of 20 ms frames; older frames are dropped beyond this
+UPLINK_BATCH_FRAMES = 5  # coalesce a backlog into one send of up to ~100 ms
+_STREAM_END = b""  # queue sentinel: tell the Live API the mic stream paused (mute)
+
+LANGUAGE_CODES = {"hi": "hi-IN", "en": "en-US"}
+
+
+class LiveConfigError(RuntimeError):
+    """Missing or inconsistent Google credentials configuration."""
+
+
+def make_genai_client(settings: Settings) -> genai.Client:
+    if settings.google_genai_use_vertexai:
+        if not (settings.google_cloud_project and settings.google_cloud_location):
+            raise LiveConfigError(
+                "Set GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION for Vertex AI, or set "
+                "GOOGLE_GENAI_USE_VERTEXAI=false and GEMINI_API_KEY for local dev."
+            )
+        return genai.Client(
+            vertexai=True,
+            project=settings.google_cloud_project,
+            location=settings.google_cloud_location,
+        )
+    if not settings.gemini_api_key:
+        raise LiveConfigError("GOOGLE_GENAI_USE_VERTEXAI=false but GEMINI_API_KEY is empty.")
+    # The Live API examples pin v1beta on the Developer API (SDK 3.x defaults to v1).
+    return genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(api_version="v1beta"),
+    )
+
+
+def build_live_config(settings: Settings, language: str) -> types.LiveConnectConfig:
+    voice = (
+        types.VoiceConfig(
+            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=settings.gemini_voice_name)
+        )
+        if settings.gemini_voice_name
+        else None
+    )
+    language_code = LANGUAGE_CODES.get(language) if settings.live_set_language_code else None
+    speech = (
+        types.SpeechConfig(voice_config=voice, language_code=language_code)
+        if voice or language_code
+        else None
+    )
+    realtime_input = (
+        types.RealtimeInputConfig(
+            automatic_activity_detection=types.AutomaticActivityDetection(
+                silence_duration_ms=settings.live_vad_silence_ms
+            )
+        )
+        if settings.live_vad_silence_ms > 0
+        else None
+    )
+    return types.LiveConnectConfig(
+        response_modalities=[types.Modality.AUDIO],
+        system_instruction=build_system_prompt(settings.provider_name, language),
+        speech_config=speech,
+        realtime_input_config=realtime_input,
+        input_audio_transcription=types.AudioTranscriptionConfig(),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        context_window_compression=types.ContextWindowCompressionConfig(
+            sliding_window=types.SlidingWindow()
+        ),
+    )
+
+
+def default_connector(settings: Settings) -> Connector:
+    client = make_genai_client(settings)
+
+    def connect(config: types.LiveConnectConfig) -> AbstractAsyncContextManager[Any]:
+        return client.aio.live.connect(model=settings.gemini_live_model, config=config)
+
+    return connect
+
+
+class CallSession:
+    def __init__(
+        self,
+        call_id: str,
+        language: str,
+        on_audio: AudioSink,
+        on_event: EventSink,
+        settings: Settings | None = None,
+        connector: Connector | None = None,
+    ) -> None:
+        self.call_id = call_id
+        self.language = language if language in LANGUAGE_CODES else "hi"
+        self._on_audio = on_audio
+        self._on_event = on_event
+        self._settings = settings or get_settings()
+        self._connector = connector
+        self.timer = TurnTimer(rms_threshold=self._settings.vad_rms_threshold)
+        self.transcript: list[dict[str, str]] = []
+        self.dropped_frames = 0
+        self._uplink: asyncio.Queue[bytes] = asyncio.Queue(maxsize=UPLINK_QUEUE_FRAMES)
+        self._closed = asyncio.Event()
+        self._muted = False
+
+    # --- adapter-facing API -------------------------------------------------------------------
+
+    def push_audio(self, frame: bytes) -> None:
+        """Queue one PCM16 16 kHz mono frame from the caller. Never blocks."""
+        if self._closed.is_set() or self._muted or not frame:
+            return
+        self.timer.on_user_audio(frame)
+        self._enqueue(frame)
+
+    def set_muted(self, muted: bool) -> None:
+        if muted and not self._muted:
+            self._enqueue(_STREAM_END)
+        self._muted = muted
+
+    def close(self) -> None:
+        self._closed.set()
+
+    async def run(self) -> None:
+        """Connect and pump audio until the caller hangs up or the Live connection ends."""
+        self._log("call_start", language=self.language, model=self._settings.gemini_live_model)
+        try:
+            connector = self._connector or default_connector(self._settings)
+            config = build_live_config(self._settings, self.language)
+            async with connector(config) as live:
+                await self._emit({"type": "ready", "call_id": self.call_id})
+                self.timer.on_kickoff()
+                await live.send_realtime_input(text=KICKOFF_TEXT)
+                await self._pump_until_done(live)
+        except asyncio.CancelledError:
+            raise
+        except LiveConfigError as exc:
+            log.error("call %s: %s", self.call_id, exc)
+            await self._emit({"type": "error", "message": str(exc)})
+        except Exception as exc:  # report any failure to the caller instead of a silent hang
+            log.exception("call %s failed", self.call_id)
+            await self._emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
+        finally:
+            self._closed.set()
+            summary = self.timer.summary() | {"dropped_frames": self.dropped_frames}
+            self._log("call_end", **summary)
+            await self._emit({"type": "closed", "summary": summary})
+
+    # --- pumps --------------------------------------------------------------------------------
+
+    async def _pump_until_done(self, live: Any) -> None:
+        tasks = [
+            asyncio.create_task(self._pump_up(live), name="uplink"),
+            asyncio.create_task(self._pump_down(live), name="downlink"),
+            asyncio.create_task(self._closed.wait(), name="hangup"),
+        ]
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        for task in done:
+            if not task.cancelled() and (exc := task.exception()) is not None:
+                raise exc
+
+    async def _pump_up(self, live: Any) -> None:
+        while True:
+            frame = await self._uplink.get()
+            if frame == _STREAM_END:
+                await live.send_realtime_input(audio_stream_end=True)
+                continue
+            batch = [frame]
+            while len(batch) < UPLINK_BATCH_FRAMES and not self._uplink.empty():
+                nxt = self._uplink.get_nowait()
+                if nxt == _STREAM_END:
+                    await self._send_audio(live, batch)
+                    batch = []
+                    await live.send_realtime_input(audio_stream_end=True)
+                    break
+                batch.append(nxt)
+            if batch:
+                await self._send_audio(live, batch)
+
+    async def _send_audio(self, live: Any, frames: list[bytes]) -> None:
+        await live.send_realtime_input(
+            audio=types.Blob(data=b"".join(frames), mime_type=INPUT_MIME)
+        )
+
+    async def _pump_down(self, live: Any) -> None:
+        # receive() yields one model turn and then stops, so loop around it.
+        while True:
+            got_any = False
+            async for msg in live.receive():
+                got_any = True
+                await self._handle(msg)
+            if not got_any:
+                self._log("live_closed")
+                return
+
+    async def _handle(self, msg: Any) -> None:
+        activity = getattr(msg, "voice_activity", None)
+        if activity is not None and (
+            activity.voice_activity_type == types.VoiceActivityType.ACTIVITY_END
+        ):
+            self.timer.on_user_activity_end()
+
+        if msg.go_away is not None:
+            self._log("go_away", time_left=str(msg.go_away.time_left))
+            await self._emit({"type": "warning", "message": "Live session ending soon"})
+
+        if msg.tool_call is not None:
+            self._log("tool_call_ignored")  # tools arrive in step 3
+
+        sc = msg.server_content
+        if sc is None:
+            return
+
+        if sc.interrupted:
+            self.timer.on_interrupted()
+            self._log("barge_in", count=self.timer.barge_ins)
+            await self._emit({"type": "interrupted"})
+
+        if sc.input_transcription is not None and sc.input_transcription.text:
+            await self._add_transcript("user", sc.input_transcription.text)
+
+        if sc.model_turn is not None:
+            for part in sc.model_turn.parts or []:
+                if part.inline_data is None or not part.inline_data.data:
+                    continue
+                record = self.timer.on_model_audio(part.inline_data.data)
+                if record is not None:
+                    self._log("turn_latency", **record.as_dict())
+                    await self._emit({"type": "latency", **record.as_dict()})
+                await self._safe(self._on_audio(part.inline_data.data))
+
+        if sc.output_transcription is not None and sc.output_transcription.text:
+            await self._add_transcript("agent", sc.output_transcription.text)
+
+        if sc.turn_complete:
+            self.timer.on_turn_complete()
+            await self._emit({"type": "turn_complete"})
+
+    # --- helpers ------------------------------------------------------------------------------
+
+    def _enqueue(self, item: bytes) -> None:
+        if self._uplink.full():
+            self._uplink.get_nowait()
+            self.dropped_frames += 1
+        self._uplink.put_nowait(item)
+
+    async def _add_transcript(self, speaker: str, text: str) -> None:
+        if self.transcript and self.transcript[-1]["speaker"] == speaker:
+            self.transcript[-1]["text"] += text
+        else:
+            self.transcript.append({"speaker": speaker, "text": text})
+        await self._emit({"type": "transcript", "speaker": speaker, "text": text})
+
+    async def _emit(self, event: dict[str, Any]) -> None:
+        await self._safe(self._on_event(event))
+
+    async def _safe(self, aw: Awaitable[None]) -> None:
+        """Delivery to the caller is best effort: a gone client must not kill the session loop."""
+        try:
+            await aw
+        except Exception:
+            log.debug("delivery to caller failed (call %s)", self.call_id, exc_info=True)
+
+    def _log(self, event: str, **fields: Any) -> None:
+        log.info(json.dumps({"event": event, "call_id": self.call_id, **fields}, default=str))

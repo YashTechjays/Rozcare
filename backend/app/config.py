@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     # Live session tuning
     live_vad_silence_ms: int = 0  # 0 = use the Live API default
+    # Off by default: a fixed speech language_code can fight Hinglish code-switching.
+    live_set_language_code: bool = False
     vad_rms_threshold: float = 500.0  # PCM16 RMS above which a frame counts as speech (TTFA timer)
 
     provider_name: str = "RozCare Care Partners"

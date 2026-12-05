@@ -1,0 +1,151 @@
+"""Latency instrumentation: per-turn time to first audio (TTFA).
+
+TTFA = time from the end of the user's speech to the first audio chunk of the agent's reply,
+measured at the gateway. Two end-of-speech estimates are tracked per turn:
+
+- ``rms``: the last uplink frame whose PCM16 RMS was above a threshold (what the user perceives
+  as "I stopped talking"; includes the Live API's end-of-speech silence wait).
+- ``vad``: arrival of the Live API's own ``voice_activity`` ACTIVITY_END message, when the server
+  sends one (excludes the silence wait, so it is always a lower bound).
+
+The reported ``ttfa_ms`` is the larger of the available estimates: both can only under-estimate
+(noise keeps RMS "voiced"; VAD fires after the silence window), so the max is the tighter bound.
+The opening greeting is measured from the moment the gateway asks the model to speak.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+
+import numpy as np
+
+# A user-speech estimate older than this is not "the turn the model is replying to".
+MAX_TURN_GAP_S = 15.0
+
+
+def pcm16_rms(frame: bytes) -> float:
+    """Root-mean-square amplitude of little-endian PCM16 audio (0..32768)."""
+    if len(frame) < 2:
+        return 0.0
+    samples = np.frombuffer(frame[: len(frame) // 2 * 2], dtype="<i2").astype(np.float32)
+    return float(np.sqrt(np.mean(samples * samples)))
+
+
+def percentile(values: list[float], p: float) -> float | None:
+    """Nearest-rank percentile (p in 0..100). None for an empty list."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    rank = max(1, math.ceil(p / 100 * len(ordered)))
+    return ordered[rank - 1]
+
+
+@dataclass
+class TurnRecord:
+    turn: int
+    ttfa_ms: int
+    source: str  # "rms", "vad" or "kickoff"
+    rms_ms: int | None = None
+    vad_ms: int | None = None
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class TurnTimer:
+    rms_threshold: float = 500.0
+    clock: Callable[[], float] = time.monotonic
+
+    records: list[TurnRecord] = field(default_factory=list)
+    barge_ins: int = 0
+    audio_in_bytes: int = 0
+    audio_out_bytes: int = 0
+
+    _last_voiced: float | None = None
+    _vad_end: float | None = None
+    _kickoff: float | None = None
+    _boundary: float = 0.0  # end of the previous agent turn (turn_complete / interrupted)
+    _model_speaking: bool = False
+
+    # --- inputs -------------------------------------------------------------------------------
+
+    def on_user_audio(self, frame: bytes) -> None:
+        self.audio_in_bytes += len(frame)
+        if pcm16_rms(frame) >= self.rms_threshold:
+            self._last_voiced = self.clock()
+
+    def on_user_activity_end(self) -> None:
+        self._vad_end = self.clock()
+
+    def on_kickoff(self) -> None:
+        """The gateway asked the model to speak first (call opening)."""
+        self._kickoff = self.clock()
+
+    def on_model_audio(self, chunk: bytes) -> TurnRecord | None:
+        """Call for every agent audio chunk; returns a record for the first chunk of a turn."""
+        self.audio_out_bytes += len(chunk)
+        if self._model_speaking:
+            return None
+        self._model_speaking = True
+        now = self.clock()
+        record = self._measure(now)
+        if record is not None:
+            self.records.append(record)
+        return record
+
+    def on_interrupted(self) -> None:
+        self.barge_ins += 1
+        self._end_turn()
+
+    def on_turn_complete(self) -> None:
+        self._end_turn()
+
+    # --- outputs ------------------------------------------------------------------------------
+
+    def summary(self) -> dict:
+        values = [float(r.ttfa_ms) for r in self.records if r.source != "kickoff"]
+        median = percentile(values, 50)
+        p90 = percentile(values, 90)
+        return {
+            "turns_measured": len(values),
+            "ttfa_median_ms": None if median is None else int(median),
+            "ttfa_p90_ms": None if p90 is None else int(p90),
+            "greeting_ttfa_ms": next(
+                (r.ttfa_ms for r in self.records if r.source == "kickoff"), None
+            ),
+            "barge_ins": self.barge_ins,
+            "audio_in_s": round(self.audio_in_bytes / 2 / 16000, 1),
+            "audio_out_s": round(self.audio_out_bytes / 2 / 24000, 1),
+        }
+
+    # --- internals ----------------------------------------------------------------------------
+
+    def _measure(self, now: float) -> TurnRecord | None:
+        turn = len(self.records) + 1
+        if self._kickoff is not None:
+            ms = round((now - self._kickoff) * 1000)
+            self._kickoff = None
+            return TurnRecord(turn=turn, ttfa_ms=ms, source="kickoff")
+
+        rms_ms = self._elapsed_ms(self._last_voiced, now)
+        vad_ms = self._elapsed_ms(self._vad_end, now)
+        candidates = [(ms, src) for ms, src in ((rms_ms, "rms"), (vad_ms, "vad")) if ms is not None]
+        if not candidates:
+            return None  # unprompted model speech: nothing to measure against
+        ttfa_ms, source = max(candidates)
+        return TurnRecord(turn, ttfa_ms=ttfa_ms, source=source, rms_ms=rms_ms, vad_ms=vad_ms)
+
+    def _elapsed_ms(self, t: float | None, now: float) -> int | None:
+        if t is None or t <= self._boundary or now - t > MAX_TURN_GAP_S:
+            return None
+        return round((now - t) * 1000)
+
+    def _end_turn(self) -> None:
+        self._model_speaking = False
+        self._boundary = self.clock()
+        self._last_voiced = None
+        self._vad_end = None
