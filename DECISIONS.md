@@ -106,3 +106,12 @@ Short log of choices made while building. Newest at the bottom of each day.
 - **Not built (P1).** Exotel AgentStream phone calls, Cloud Scheduler `/calls/schedule-run` and
   SMS. They need telephony credentials and their protocol docs; the web call covers the demo.
   `CallSession` is transport-agnostic, so an Exotel adapter can be added later.
+
+### 2026-12-05: first real Gemini runs
+
+- **Vertex AI with the developer's gcloud login (ADC)** in project `<GCP_PROJECT>`,
+  `us-central1`; no API key. The ADC quota project is the same project, so usage bills to its
+  credit. `gemini-3.8-live` is accepted on Vertex.
+- Smoke (plain session, Hindi): greeting in Hindi, 781 ms to first audio.
+- Smoke (`--elder kamla`, full prompt + 10 tools): the agent called `get_care_plan`, then greeted
+  "Namaste Kamla ji… daily check-in call"; 1,384 ms to first audio including the tool round trip.
