@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+
+/* Techjays palette */
+@theme {
+  --color-ground: #ffffff;
+  --color-indigo: #6872ff;
+  --color-navy: #191a42;
+  --color-ink: #121212;
+  --color-amber: #e3a03c;
+  --color-teal: #1fa98a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-ground text-ink antialiased;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Noto Sans Devanagari',
+    sans-serif;
+}
