@@ -127,3 +127,18 @@ def test_summary() -> None:
     assert summary["ttfa_p90_ms"] == 900
     assert summary["greeting_ttfa_ms"] == 1200
     assert summary["audio_in_s"] == round(3 * 640 / 2 / 16000, 1)
+
+
+def test_pushed_update_turn_is_measured_from_the_push_and_not_in_median() -> None:
+    timer, clock = make_timer()
+    timer.on_user_audio(SPEECH)
+    clock.advance(0.5)
+    timer.on_model_audio(REPLY)
+    timer.on_turn_complete()
+    clock.advance(3.0)
+    timer.on_user_audio(SPEECH)  # elder still chatting when the update is pushed
+    timer.on_kickoff(source="update")
+    clock.advance(0.9)
+    record = timer.on_model_audio(REPLY)
+    assert record is not None and (record.source, record.ttfa_ms) == ("update", 900)
+    assert timer.summary()["turns_measured"] == 1

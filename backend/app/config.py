@@ -34,6 +34,23 @@ class Settings(BaseSettings):
 
     provider_name: str = "RozCare Care Partners"
     frontend_origin: str = "http://localhost:5173"
+    timezone: str = "Asia/Kolkata"
+
+    # Data: "firestore" in the cloud; "memory" (JSON file under data_dir) for local dev and tests.
+    store_backend: str = "memory"
+    firestore_database: str = "(default)"
+    data_dir: str = str(REPO_ROOT / "backend" / ".data")
+
+    # Ticketing (empty domain = Freshdesk sync disabled, shown as such in the console)
+    freshdesk_domain: str = ""
+    freshdesk_api_key: str = ""
+
+    # When the care manager promises to call back, by alert level (minutes from now)
+    callback_minutes_red: int = 30
+    callback_minutes_amber: int = 120
+
+    # Built frontend served by FastAPI in the single-service deploy (empty = not served)
+    frontend_dist: str = ""
 
     # Cost estimate inputs (used from step 5 onwards)
     rate_audio_in_usd_per_min: float = 0.005

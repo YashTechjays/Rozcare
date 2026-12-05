@@ -13,6 +13,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
+from datetime import UTC, datetime
 from typing import Any
 
 from google import genai
@@ -20,6 +21,7 @@ from google.genai import types
 
 from app.config import Settings, get_settings
 from app.live.prompts import KICKOFF_TEXT, build_system_prompt
+from app.live.tool_specs import live_tools
 from app.metrics import TurnTimer
 
 log = logging.getLogger("rozcare.live")
@@ -27,11 +29,15 @@ log = logging.getLogger("rozcare.live")
 AudioSink = Callable[[bytes], Awaitable[None]]
 EventSink = Callable[[dict[str, Any]], Awaitable[None]]
 Connector = Callable[[types.LiveConnectConfig], AbstractAsyncContextManager[Any]]
+ToolRunner = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
 INPUT_MIME = "audio/pcm;rate=16000"
 UPLINK_QUEUE_FRAMES = 50  # ~1 s of 20 ms frames; older frames are dropped beyond this
 UPLINK_BATCH_FRAMES = 5  # coalesce a backlog into one send of up to ~100 ms
 _STREAM_END = b""  # queue sentinel: tell the Live API the mic stream paused (mute)
+# After the agent ends the call, the browser hangs up when its playback drains; this is the
+# server-side fallback if it never does.
+HANGUP_FALLBACK_S = 20.0
 
 LANGUAGE_CODES = {"hi": "hi-IN", "en": "en-US"}
 
@@ -61,7 +67,12 @@ def make_genai_client(settings: Settings) -> genai.Client:
     )
 
 
-def build_live_config(settings: Settings, language: str) -> types.LiveConnectConfig:
+def build_live_config(
+    settings: Settings,
+    language: str,
+    system_prompt: str | None = None,
+    tools: list[types.Tool] | None = None,
+) -> types.LiveConnectConfig:
     voice = (
         types.VoiceConfig(
             prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=settings.gemini_voice_name)
@@ -86,7 +97,8 @@ def build_live_config(settings: Settings, language: str) -> types.LiveConnectCon
     )
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
-        system_instruction=build_system_prompt(settings.provider_name, language),
+        system_instruction=system_prompt or build_system_prompt(settings.provider_name, language),
+        tools=tools,
         speech_config=speech,
         realtime_input_config=realtime_input,
         input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -115,6 +127,8 @@ class CallSession:
         on_event: EventSink,
         settings: Settings | None = None,
         connector: Connector | None = None,
+        system_prompt: str | None = None,
+        tool_runner: ToolRunner | None = None,
     ) -> None:
         self.call_id = call_id
         self.language = language if language in LANGUAGE_CODES else "hi"
@@ -123,11 +137,21 @@ class CallSession:
         self._settings = settings or get_settings()
         self._connector = connector
         self.timer = TurnTimer(rms_threshold=self._settings.vad_rms_threshold)
+        self._system_prompt = system_prompt
+        self._tool_runner = tool_runner
         self.transcript: list[dict[str, str]] = []
         self.dropped_frames = 0
+        self.summary: dict[str, Any] | None = None
+        self.failed = False
+        self.ended_by_agent = False
         self._uplink: asyncio.Queue[bytes] = asyncio.Queue(maxsize=UPLINK_QUEUE_FRAMES)
         self._closed = asyncio.Event()
         self._muted = False
+        self._live: Any = None
+        self._side_tasks: set[asyncio.Task[Any]] = set()
+        self._end_requested = False
+        self._hangup_pending = False
+        self._turn_boundary = True  # next transcript text starts a new entry
 
     # --- adapter-facing API -------------------------------------------------------------------
 
@@ -146,13 +170,30 @@ class CallSession:
     def close(self) -> None:
         self._closed.set()
 
+    def request_end(self) -> None:
+        """Called by the end_call tool: hang up after the agent's goodbye has been spoken."""
+        self._end_requested = True
+        self.ended_by_agent = True
+
+    def inform(self, text: str) -> bool:
+        """Push a text update into the live conversation (e.g. a care-manager approval)."""
+        if self._live is None or self._closed.is_set():
+            return False
+        if not self.timer.model_speaking:
+            self.timer.on_kickoff(source="update")
+        self._side(self._live.send_realtime_input(text=text), "inform")
+        self._log("inform", text=text)
+        return True
+
     async def run(self) -> None:
         """Connect and pump audio until the caller hangs up or the Live connection ends."""
         self._log("call_start", language=self.language, model=self._settings.gemini_live_model)
         try:
             connector = self._connector or default_connector(self._settings)
-            config = build_live_config(self._settings, self.language)
+            tools = live_tools() if self._tool_runner else None
+            config = build_live_config(self._settings, self.language, self._system_prompt, tools)
             async with connector(config) as live:
+                self._live = live
                 await self._emit({"type": "ready", "call_id": self.call_id})
                 self.timer.on_kickoff()
                 await live.send_realtime_input(text=KICKOFF_TEXT)
@@ -160,14 +201,20 @@ class CallSession:
         except asyncio.CancelledError:
             raise
         except LiveConfigError as exc:
+            self.failed = True
             log.error("call %s: %s", self.call_id, exc)
             await self._emit({"type": "error", "message": str(exc)})
         except Exception as exc:  # report any failure to the caller instead of a silent hang
+            self.failed = True
             log.exception("call %s failed", self.call_id)
             await self._emit({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
         finally:
             self._closed.set()
+            self._live = None
+            for task in list(self._side_tasks):
+                task.cancel()
             summary = self.timer.summary() | {"dropped_frames": self.dropped_frames}
+            self.summary = summary
             self._log("call_end", **summary)
             await self._emit({"type": "closed", "summary": summary})
 
@@ -235,13 +282,19 @@ class CallSession:
             await self._emit({"type": "warning", "message": "Live session ending soon"})
 
         if msg.tool_call is not None:
-            self._log("tool_call_ignored")  # tools arrive in step 3
+            for call in msg.tool_call.function_calls or []:
+                self._side(self._run_tool(call), f"tool-{call.name}")
+
+        if msg.tool_call_cancellation is not None:
+            # Our tools finish in milliseconds; a cancelled call has usually already run.
+            self._log("tool_call_cancelled", ids=msg.tool_call_cancellation.ids)
 
         sc = msg.server_content
         if sc is None:
             return
 
         if sc.interrupted:
+            self._turn_boundary = True
             self.timer.on_interrupted()
             self._log("barge_in", count=self.timer.barge_ins)
             await self._emit({"type": "interrupted"})
@@ -263,10 +316,44 @@ class CallSession:
             await self._add_transcript("agent", sc.output_transcription.text)
 
         if sc.turn_complete:
+            self._turn_boundary = True
             self.timer.on_turn_complete()
             await self._emit({"type": "turn_complete"})
+            if self._hangup_pending:
+                self._hangup_pending = False
+                await self._emit({"type": "agent_hangup"})
+                asyncio.get_running_loop().call_later(HANGUP_FALLBACK_S, self.close)
+
+    async def _run_tool(self, call: Any) -> None:
+        name = call.name or ""
+        args = dict(call.args or {})
+        self._log("tool_call", tool=name, args=args)
+        if self._tool_runner is None:
+            result: dict[str, Any] = {"status": "error", "error": "tools are not available"}
+        else:
+            result = await self._tool_runner(name, args)
+        live = self._live
+        if live is None:
+            return
+        await live.send_tool_response(
+            function_responses=[types.FunctionResponse(id=call.id, name=name, response=result)]
+        )
+        await self._emit({"type": "tool", "name": name, "status": result.get("status")})
+        if self._end_requested:
+            self._hangup_pending = True
 
     # --- helpers ------------------------------------------------------------------------------
+
+    def _side(self, coro: Awaitable[Any], name: str) -> None:
+        task = asyncio.ensure_future(coro)
+        task.set_name(f"{self.call_id}-{name}")
+        self._side_tasks.add(task)
+        task.add_done_callback(self._side_done)
+
+    def _side_done(self, task: asyncio.Task[Any]) -> None:
+        self._side_tasks.discard(task)
+        if not task.cancelled() and (exc := task.exception()) is not None:
+            log.error("call %s: %s failed", self.call_id, task.get_name(), exc_info=exc)
 
     def _enqueue(self, item: bytes) -> None:
         if self._uplink.full():
@@ -275,10 +362,17 @@ class CallSession:
         self._uplink.put_nowait(item)
 
     async def _add_transcript(self, speaker: str, text: str) -> None:
-        if self.transcript and self.transcript[-1]["speaker"] == speaker:
+        if (
+            self.transcript
+            and self.transcript[-1]["speaker"] == speaker
+            and not (speaker == "agent" and self._turn_boundary)
+        ):
             self.transcript[-1]["text"] += text
         else:
-            self.transcript.append({"speaker": speaker, "text": text})
+            t = datetime.now(UTC).isoformat()
+            self.transcript.append({"t": t, "speaker": speaker, "text": text})
+        if speaker == "agent":
+            self._turn_boundary = False
         await self._emit({"type": "transcript", "speaker": speaker, "text": text})
 
     async def _emit(self, event: dict[str, Any]) -> None:

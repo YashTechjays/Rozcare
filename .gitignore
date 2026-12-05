@@ -32,3 +32,6 @@ firestore-debug.log
 .DS_Store
 .idea/
 .vscode/
+
+# Local data (memory store)
+backend/.data/

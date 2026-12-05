@@ -1,0 +1,6 @@
+[
+  {"id": "R-07", "level": "red",   "when": {"all": [{"type": "dose", "medicine_class": "antihypertensive"}, {"type": "symptom", "any_of": ["dizziness", "chakkar"]}]}, "reason": "BP medicine plus dizziness"},
+  {"id": "R-01", "level": "red",   "when": {"any": [{"type": "symptom", "any_of": ["fall", "chest pain", "breathlessness", "unconscious"]}]}, "reason": "Possible emergency"},
+  {"id": "R-03", "level": "amber", "when": {"count": {"type": "dose", "taken": false, "medicine_class": "antihypertensive", "days": 3, "at_least": 2}}, "reason": "BP medicine missed twice in 3 days"},
+  {"id": "R-05", "level": "amber", "when": {"all": [{"type": "mood", "score_lte": 2}]}, "reason": "Low mood today"}
+]

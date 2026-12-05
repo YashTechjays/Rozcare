@@ -1,11 +1,11 @@
-"""Browser call adapter: /ws/call/{call_id}.
+"""Browser call adapter: /ws/call/{call_id}. The call is created first with POST /api/calls.
 
 Wire protocol (one WebSocket per call):
 - binary frames, client -> server: PCM16 LE mono 16 kHz mic audio (20 ms frames)
 - binary frames, server -> client: PCM16 LE mono 24 kHz agent audio
 - text frames, client -> server: {"type": "end"} | {"type": "mute", "on": bool}
 - text frames, server -> client: {"type": "ready" | "interrupted" | "turn_complete" |
-  "transcript" | "latency" | "warning" | "error" | "closed", ...}
+  "transcript" | "latency" | "tool" | "agent_hangup" | "warning" | "error" | "closed", ...}
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
+from app.calls import CallNotFound, LiveCall
 from app.live.session import CallSession
 
 log = logging.getLogger("rozcare.web")
@@ -29,7 +30,7 @@ SHUTDOWN_GRACE_S = 3.0
 
 
 @router.websocket("/ws/call/{call_id}")
-async def call_ws(websocket: WebSocket, call_id: str, lang: str = "hi") -> None:
+async def call_ws(websocket: WebSocket, call_id: str, lang: str | None = None) -> None:
     await websocket.accept()
 
     async def send_audio(chunk: bytes) -> None:
@@ -40,8 +41,14 @@ async def call_ws(websocket: WebSocket, call_id: str, lang: str = "hi") -> None:
         if websocket.client_state == WebSocketState.CONNECTED:
             await websocket.send_text(json.dumps(event))
 
-    session = CallSession(call_id, lang, on_audio=send_audio, on_event=send_event)
-    run_task = asyncio.create_task(session.run(), name=f"call-{call_id}")
+    try:
+        live_call = await LiveCall.open(call_id, send_audio, send_event, lang)
+    except CallNotFound as exc:
+        await send_event({"type": "error", "message": str(exc)})
+        await websocket.close(code=4404)
+        return
+    session = live_call.session
+    run_task = asyncio.create_task(live_call.run(), name=f"call-{call_id}")
     read_task = asyncio.create_task(_read_client(websocket, session), name=f"read-{call_id}")
 
     try:

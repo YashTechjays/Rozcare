@@ -9,6 +9,8 @@ dependencies = [
     "pydantic-settings",
     "google-genai",
     "numpy",
+    "google-cloud-firestore>=2.34.2",
+    "httpx>=0.29.0",
 ]
 
 [dependency-groups]

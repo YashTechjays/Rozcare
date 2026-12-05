@@ -3,7 +3,10 @@ import { useParams } from 'react-router'
 import { AudioEngine } from '../lib/audio.ts'
 import {
   callSocketUrl,
+  createCall,
+  getElder,
   type CallSummary,
+  type Elder,
   type Lang,
   type LatencyEvent,
   type ServerEvent,
@@ -24,6 +27,8 @@ const LABELS: Record<Lang, Record<string, string>> = {
     unmute: 'अनम्यूट',
     ended: 'कॉल खत्म हुई',
     you: 'आप',
+    noted: 'दर्ज किया',
+    informed: 'दीदी को बता दिया',
   },
   en: {
     call: 'Call RozCare',
@@ -33,6 +38,8 @@ const LABELS: Record<Lang, Record<string, string>> = {
     unmute: 'Unmute',
     ended: 'Call ended',
     you: 'You',
+    noted: 'Noted',
+    informed: 'Care manager informed',
   },
 }
 
@@ -43,8 +50,10 @@ function median(values: number[]): number | null {
 }
 
 export default function Call() {
-  const { elderId = 'demo' } = useParams()
+  const { elderId = 'kamla' } = useParams()
+  const [elder, setElder] = useState<Elder | null>(null)
   const [lang, setLang] = useState<Lang>('hi')
+  const [toast, setToast] = useState<string | null>(null)
   const [status, setStatus] = useState<Status>('idle')
   const [captions, setCaptions] = useState<Caption[]>([])
   const [latencies, setLatencies] = useState<LatencyEvent[]>([])
@@ -58,6 +67,18 @@ export default function Call() {
   const wsRef = useRef<WebSocket | null>(null)
   const errorRef = useRef<string | null>(null)
   const cancelledRef = useRef(false)
+  const hangupRef = useRef(false)
+  const speakingRef = useRef(false)
+
+  useEffect(() => {
+    getElder(elderId).then(
+      (e) => {
+        setElder(e)
+        setLang(e.language)
+      },
+      () => setError(`Unknown elder "${elderId}"`),
+    )
+  }, [elderId])
 
   useEffect(
     () => () => {
@@ -93,6 +114,15 @@ export default function Call() {
       case 'latency':
         setLatencies((prev) => [...prev, event])
         break
+      case 'tool':
+        if (event.status === 'logged') flash('noted')
+        if (event.name === 'raise_alert' && event.status === 'raised') flash('informed')
+        break
+      case 'agent_hangup':
+        // The agent said goodbye: hang up once its last words have played.
+        hangupRef.current = true
+        if (!speakingRef.current) window.setTimeout(endCall, 600)
+        break
       case 'error':
         fail(event.message)
         break
@@ -102,7 +132,13 @@ export default function Call() {
     }
   }
 
+  const flash = (key: 'noted' | 'informed') => {
+    setToast(key)
+    window.setTimeout(() => setToast(null), 2500)
+  }
+
   const startCall = async () => {
+    hangupRef.current = false
     setStatus('connecting')
     setCaptions([])
     setLatencies([])
@@ -122,7 +158,11 @@ export default function Call() {
         (frame) => {
           if (ws?.readyState === WebSocket.OPEN) ws.send(frame)
         },
-        (state) => setAgentSpeaking(state === 'playing'),
+        (state) => {
+          speakingRef.current = state === 'playing'
+          setAgentSpeaking(speakingRef.current)
+          if (state === 'idle' && hangupRef.current) endCall()
+        },
       )
     } catch (e) {
       await engine.stop()
@@ -137,7 +177,19 @@ export default function Call() {
       return
     }
 
-    const callId = `${elderId}-${Date.now()}`
+    let callId: string
+    try {
+      callId = (await createCall(elderId, lang)).id
+    } catch (e) {
+      await engine.stop()
+      fail(`Could not start the call: ${String(e)}`)
+      setStatus('error')
+      return
+    }
+    if (cancelledRef.current) {
+      await engine.stop()
+      return
+    }
     ws = new WebSocket(callSocketUrl(callId, lang))
     ws.binaryType = 'arraybuffer'
     wsRef.current = ws
@@ -153,7 +205,8 @@ export default function Call() {
     }
   }
 
-  const endCall = () => {
+  function endCall() {
+    hangupRef.current = false
     const ws = wsRef.current
     if (!ws || ws.readyState === WebSocket.CLOSED) {
       // No socket yet: startCall sees the flag once the mic prompt resolves and tears down.
@@ -176,14 +229,21 @@ export default function Call() {
 
   const t = LABELS[lang]
   const inCall = status === 'connecting' || status === 'live' || status === 'ending'
-  const replyTimes = latencies.filter((l) => l.source !== 'kickoff').map((l) => l.ttfa_ms)
+  const replyTimes = latencies.filter((l) => l.source === 'rms' || l.source === 'vad').map((l) => l.ttfa_ms)
   const lastLatency = latencies[latencies.length - 1]
   const medianMs = median(replyTimes)
 
   return (
     <div className="mx-auto flex min-h-full max-w-xl flex-col gap-6 p-5">
       <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-navy">RozCare</h1>
+        <div>
+          <h1 className="text-2xl font-semibold text-navy">RozCare</h1>
+          {elder && (
+            <p className="text-sm text-navy/60">
+              {elder.name}, {elder.city}
+            </p>
+          )}
+        </div>
         <div className="flex overflow-hidden rounded-full border border-navy/20 text-sm">
           {(['hi', 'en'] as const).map((code) => (
             <button
@@ -239,6 +299,9 @@ export default function Call() {
               {t.end}
             </button>
           </div>
+        )}
+        {toast && (
+          <p className="rounded-full bg-teal px-4 py-1 text-sm font-medium text-white">✓ {t[toast]}</p>
         )}
         {status === 'ended' && <p className="text-lg text-teal">{t.ended}</p>}
         {error && <p className="text-center font-medium text-amber">{error}</p>}

@@ -1,0 +1,183 @@
+"""Keeps Freshdesk tickets in step with alerts and visit requests. Runs in background tasks."""
+
+from __future__ import annotations
+
+import asyncio
+import html
+import logging
+from functools import lru_cache
+from typing import Any
+
+from app.background import spawn
+from app.config import get_settings
+from app.events import bus
+from app.integrations.freshdesk import (
+    PRIORITY,
+    STATUS_OPEN,
+    STATUS_PENDING,
+    STATUS_RESOLVED,
+    FreshdeskClient,
+    FreshdeskError,
+)
+from app.store import Store
+
+log = logging.getLogger("rozcare.ticket_sync")
+
+# alert_id -> task creating its ticket, so a visit note can wait for the ticket to exist
+_creating: dict[str, asyncio.Task[Any]] = {}
+
+
+@lru_cache
+def get_freshdesk() -> FreshdeskClient:
+    settings = get_settings()
+    return FreshdeskClient(settings.freshdesk_domain, settings.freshdesk_api_key)
+
+
+def start_alert_ticket(store: Store, fd: FreshdeskClient, alert_id: str) -> asyncio.Task[Any]:
+    task = spawn(create_alert_ticket(store, fd, alert_id), name=f"ticket-{alert_id}")
+    _creating[alert_id] = task
+    task.add_done_callback(lambda _: _creating.pop(alert_id, None))
+    return task
+
+
+async def create_alert_ticket(store: Store, fd: FreshdeskClient, alert_id: str) -> None:
+    alert = await store.get_alert(alert_id)
+    if alert is None:
+        return
+    if not fd.enabled:
+        await _set_alert_sync(store, alert_id, "disabled")
+        return
+    elder = await store.get_elder(alert["elder_id"]) or {}
+    entries = await store.care_log_for_call(alert["call_id"])
+    try:
+        ticket = await fd.create_ticket(
+            subject=f"[{alert['level'].upper()}] {elder.get('name', 'Elder')} — {alert['reason']}",
+            description_html=_alert_description(alert, elder, entries),
+            priority=PRIORITY[alert["level"]],
+            tags=["rozcare", alert["level"], alert["rule_id"]],
+            requester_name=elder.get("name", "RozCare elder"),
+            requester_phone=elder.get("phone", ""),
+        )
+    except FreshdeskError as exc:
+        log.error("ticket for alert %s failed: %s", alert_id, exc)
+        await _set_alert_sync(store, alert_id, "sync_failed", sync_error=str(exc))
+        return
+    await _set_alert_sync(
+        store,
+        alert_id,
+        "synced",
+        freshdesk_ticket_id=ticket["id"],
+        ticket_url=fd.ticket_url(ticket["id"]),
+        sync_error=None,
+    )
+
+
+async def note_visit_requested(store: Store, fd: FreshdeskClient, visit_id: str) -> None:
+    visit = await store.get_visit(visit_id)
+    if visit is None:
+        return
+    body = (
+        f"<p><b>Visit requested — pending approval.</b> Kind: {html.escape(visit['kind'])}. "
+        f"Proposed time: {html.escape(visit['proposed_time'])}. "
+        "Raised by the RozCare agent during the call; nothing is booked until a care manager "
+        "approves it in the console.</p>"
+    )
+    await _ticket_update(store, fd, "visit", visit, body, STATUS_PENDING)
+
+
+async def note_visit_decision(store: Store, fd: FreshdeskClient, visit_id: str) -> None:
+    visit = await store.get_visit(visit_id)
+    if visit is None:
+        return
+    verb = "approved" if visit["state"] == "approved" else "rejected"
+    body = (
+        f"<p><b>Visit {verb}</b> by {html.escape(str(visit.get('approved_by')))} "
+        f"at {html.escape(str(visit.get('approved_at')))}. "
+        f"Kind: {html.escape(visit['kind'])}, "
+        f"proposed time: {html.escape(visit['proposed_time'])}.</p>"
+    )
+    await _ticket_update(store, fd, "visit", visit, body, STATUS_OPEN)
+
+
+async def note_alert_decision(store: Store, fd: FreshdeskClient, alert_id: str) -> None:
+    alert = await store.get_alert(alert_id)
+    if alert is None:
+        return
+    if alert["state"] == "approved":
+        body = f"<p><b>Alert acknowledged</b> by {html.escape(str(alert.get('decided_by')))}.</p>"
+        status = STATUS_OPEN
+    else:
+        body = (
+            f"<p><b>Alert closed as not needed</b> by "
+            f"{html.escape(str(alert.get('decided_by')))}.</p>"
+        )
+        status = STATUS_RESOLVED
+    await _ticket_update(store, fd, "alert", {**alert, "alert_id": alert_id}, body, status)
+
+
+async def _ticket_update(
+    store: Store, fd: FreshdeskClient, kind: str, doc: dict, body_html: str, status: int
+) -> None:
+    """Add a private note and set status on the ticket of ``doc``'s alert."""
+    alert_id = doc.get("alert_id")
+    ticket_id = await _ticket_for_alert(store, alert_id) if alert_id else None
+    if not fd.enabled:
+        outcome: dict[str, Any] = {"sync_status": "disabled"}
+    elif ticket_id is None:
+        outcome = {"sync_status": "sync_failed", "sync_error": "alert has no Freshdesk ticket"}
+    else:
+        try:
+            await fd.add_note(ticket_id, body_html)
+            await fd.update_ticket(ticket_id, status=status)
+            outcome = {"sync_status": "synced", "sync_error": None}
+        except FreshdeskError as exc:
+            log.error("ticket %s update failed: %s", ticket_id, exc)
+            outcome = {"sync_status": "sync_failed", "sync_error": str(exc)}
+    if kind == "visit":
+        await store.update_visit(doc["id"], **outcome)
+        bus.publish("visit.updated", call_id=doc.get("call_id"), visit_id=doc["id"], **outcome)
+    else:
+        await store.update_alert(doc["id"], **outcome)
+        bus.publish("alert.updated", call_id=doc.get("call_id"), alert_id=doc["id"], **outcome)
+
+
+async def _ticket_for_alert(store: Store, alert_id: str) -> int | None:
+    if (task := _creating.get(alert_id)) is not None:
+        await asyncio.wait([task])
+    alert = await store.get_alert(alert_id)
+    return alert.get("freshdesk_ticket_id") if alert else None
+
+
+async def _set_alert_sync(store: Store, alert_id: str, sync_status: str, **fields: Any) -> None:
+    alert = await store.update_alert(alert_id, sync_status=sync_status, **fields)
+    bus.publish(
+        "alert.updated",
+        call_id=alert["call_id"],
+        alert_id=alert_id,
+        sync_status=sync_status,
+        freshdesk_ticket_id=alert.get("freshdesk_ticket_id"),
+    )
+
+
+def _alert_description(alert: dict, elder: dict, entries: list[dict]) -> str:
+    e = html.escape
+    rows = "".join(
+        f"<li>{e(x['type'])}: {e(_describe_value(x['value']))}"
+        f"{' (undone)' if x.get('undone') else ''}</li>"
+        for x in entries
+    )
+    return (
+        f"<p><b>{e(elder.get('name', ''))}</b>, {elder.get('age', '')}, {e(elder.get('city', ''))}"
+        f" · phone {e(elder.get('phone', ''))}</p>"
+        f"<p><b>Rule {e(alert['rule_id'])} ({e(alert['level'])}):</b> {e(alert['reason'])}</p>"
+        f"<p>Care-log entries from this call (each read back and confirmed by the elder):</p>"
+        f"<ul>{rows or '<li>none</li>'}</ul>"
+        f"<p>Call {e(alert['call_id'])}. Care manager callback promised by "
+        f"{e(str(alert.get('callback_by', '')))}.</p>"
+        "<p><i>Raised automatically by RozCare. Alert levels come from deterministic rules, "
+        "not from the AI model. Synthetic demo data.</i></p>"
+    )
+
+
+def _describe_value(value: dict) -> str:
+    return ", ".join(f"{k}={v}" for k, v in value.items() if v not in (None, ""))

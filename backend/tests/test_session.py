@@ -106,7 +106,7 @@ def test_greeting_audio_transcript_and_latency_are_forwarded() -> None:
     latency = next(e for e in events if e["type"] == "latency")
     assert latency["source"] == "kickoff"
     assert {"type": "transcript", "speaker": "agent", "text": "Namaste ji"} in events
-    assert session.transcript == [{"speaker": "agent", "text": "Namaste ji"}]
+    assert [(t["speaker"], t["text"]) for t in session.transcript] == [("agent", "Namaste ji")]
 
 
 def test_barge_in_is_forwarded_and_counted() -> None:
@@ -136,7 +136,7 @@ def test_barge_in_is_forwarded_and_counted() -> None:
     assert blobs and all(b.mime_type == "audio/pcm;rate=16000" for b in blobs)
     assert b"".join(b.data for b in blobs) == SPEECH * 5
     # streaming transcript chunks from the same speaker are merged
-    assert {"speaker": "user", "text": "ruko ek minute"} in session.transcript
+    assert ("user", "ruko ek minute") in [(t["speaker"], t["text"]) for t in session.transcript]
 
 
 def test_mute_sends_stream_end_and_drops_audio() -> None:
@@ -218,3 +218,91 @@ def test_missing_credentials_raise_clear_config_errors() -> None:
         make_genai_client(
             Settings(_env_file=None, google_genai_use_vertexai=False, gemini_api_key="")
         )
+
+
+def test_tool_calls_are_answered_and_end_call_hangs_up() -> None:
+    sent_responses: list = []
+    calls_seen: list[tuple[str, dict]] = []
+    session_ref: dict = {}
+
+    async def runner(name: str, args: dict) -> dict:
+        calls_seen.append((name, args))
+        if name == "end_call":
+            session_ref["s"].request_end()
+        return {"status": "ok"}
+
+    class ToolLive(FakeLive):
+        async def send_tool_response(self, **kwargs):
+            sent_responses.append(kwargs["function_responses"][0])
+            self.gate.set()
+
+        async def receive(self):
+            if not self.turns:
+                await asyncio.sleep(3600)
+            turn = self.turns.pop(0)
+            if turn[0] == "after_tool_response":
+                await self.gate.wait()
+                turn = turn[1:]
+            for msg in turn:
+                yield msg
+
+    tool_msg = types.LiveServerMessage(
+        tool_call=types.LiveServerToolCall(
+            function_calls=[types.FunctionCall(id="fc1", name="end_call", args={"summary": "ok"})]
+        )
+    )
+    gate = asyncio.Event()
+    goodbye = ["after_tool_response", audio_msg(), content_msg(turn_complete=True)]
+    live = ToolLive([[tool_msg], goodbye], gate)
+    events: list[dict] = []
+
+    @asynccontextmanager
+    async def connector(config):
+        assert config.tools and config.tools[0].function_declarations
+        yield live
+
+    async def on_event(event: dict) -> None:
+        events.append(event)
+        if event["type"] == "agent_hangup":
+            session_ref["s"].close()
+
+    async def on_audio(_: bytes) -> None:
+        return None
+
+    session = CallSession(
+        "c",
+        "hi",
+        on_audio=on_audio,
+        on_event=on_event,
+        settings=Settings(_env_file=None),
+        connector=connector,
+        tool_runner=runner,
+    )
+    session_ref["s"] = session
+    asyncio.run(asyncio.wait_for(session.run(), timeout=5))
+
+    assert calls_seen == [("end_call", {"summary": "ok"})]
+    assert sent_responses[0].id == "fc1" and sent_responses[0].response == {"status": "ok"}
+    kinds = types_of(events)
+    assert kinds.index("tool") < kinds.index("agent_hangup")
+    assert session.ended_by_agent
+
+
+def test_consecutive_agent_turns_are_separate_transcript_entries() -> None:
+    turns = [
+        [
+            content_msg(output_transcription=types.Transcription(text="Namaste ji.")),
+            content_msg(turn_complete=True),
+        ],
+        [
+            content_msg(output_transcription=types.Transcription(text="Achhi khabar")),
+            content_msg(output_transcription=types.Transcription(text=" hai.")),
+            content_msg(turn_complete=True),
+        ],
+    ]
+
+    def nothing(session: CallSession) -> None:
+        return None
+
+    session, *_ = run_session(turns, after_greeting=nothing)
+    assert [t["text"] for t in session.transcript] == ["Namaste ji.", "Achhi khabar hai."]

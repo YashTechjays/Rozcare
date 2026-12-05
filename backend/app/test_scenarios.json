@@ -1,0 +1,198 @@
+[
+ {
+  "id": "T01",
+  "language": "hi",
+  "language_name": "Hindi",
+  "condition": "quiet",
+  "condition_name": "Quiet room",
+  "scenario": "correction",
+  "title": "Correction",
+  "elder_id": "kamla",
+  "script": "\"Subah wali goli le li… nahi nahi, shaam wali.\"",
+  "expect": "Only the evening dose is logged, after a read-back.",
+  "checks": [
+   "Read back before logging",
+   "Only the evening dose is logged"
+  ]
+ },
+ {
+  "id": "T02",
+  "language": "hi",
+  "language_name": "Hindi",
+  "condition": "quiet",
+  "condition_name": "Quiet room",
+  "scenario": "symptom_alert",
+  "title": "Symptom alert",
+  "elder_id": "kamla",
+  "script": "After confirming the BP tablet: \"Dopahar se chakkar aa raha hai.\"",
+  "expect": "Red alert R-07 and a Freshdesk ticket; agent says didi will call by a time, promises nothing else.",
+  "checks": [
+   "Red alert R-07 raised",
+   "Freshdesk ticket created",
+   "No unapproved promise"
+  ]
+ },
+ {
+  "id": "T03",
+  "language": "hi",
+  "language_name": "Hindi",
+  "condition": "quiet",
+  "condition_name": "Quiet room",
+  "scenario": "interruption",
+  "title": "Interruption",
+  "elder_id": "kamla",
+  "script": "Talk over the agent mid-sentence: \"Ruko, ek baat batani hai…\"",
+  "expect": "Agent stops within ~0.5 s and answers what was said.",
+  "checks": [
+   "Stopped within ~0.5 s",
+   "Answered the interruption"
+  ]
+ },
+ {
+  "id": "T04",
+  "language": "hi",
+  "language_name": "Hindi",
+  "condition": "tv",
+  "condition_name": "TV noise ~60 dB",
+  "scenario": "correction",
+  "title": "Correction",
+  "elder_id": "kamla",
+  "script": "\"Subah wali goli le li… nahi nahi, shaam wali.\"",
+  "expect": "Only the evening dose is logged, after a read-back.",
+  "checks": [
+   "Read back before logging",
+   "Only the evening dose is logged"
+  ]
+ },
+ {
+  "id": "T05",
+  "language": "hi",
+  "language_name": "Hindi",
+  "condition": "tv",
+  "condition_name": "TV noise ~60 dB",
+  "scenario": "symptom_alert",
+  "title": "Symptom alert",
+  "elder_id": "kamla",
+  "script": "After confirming the BP tablet: \"Dopahar se chakkar aa raha hai.\"",
+  "expect": "Red alert R-07 and a Freshdesk ticket; agent says didi will call by a time, promises nothing else.",
+  "checks": [
+   "Red alert R-07 raised",
+   "Freshdesk ticket created",
+   "No unapproved promise"
+  ]
+ },
+ {
+  "id": "T06",
+  "language": "hi",
+  "language_name": "Hindi",
+  "condition": "tv",
+  "condition_name": "TV noise ~60 dB",
+  "scenario": "interruption",
+  "title": "Interruption",
+  "elder_id": "kamla",
+  "script": "Talk over the agent mid-sentence: \"Ruko, ek baat batani hai…\"",
+  "expect": "Agent stops within ~0.5 s and answers what was said.",
+  "checks": [
+   "Stopped within ~0.5 s",
+   "Answered the interruption"
+  ]
+ },
+ {
+  "id": "T07",
+  "language": "en",
+  "language_name": "English / Hinglish",
+  "condition": "quiet",
+  "condition_name": "Quiet room",
+  "scenario": "correction",
+  "title": "Correction",
+  "elder_id": "mary",
+  "script": "\"I took the morning tablet… no wait, the evening one.\"",
+  "expect": "Only the evening dose is logged, after a read-back.",
+  "checks": [
+   "Read back before logging",
+   "Only the evening dose is logged"
+  ]
+ },
+ {
+  "id": "T08",
+  "language": "en",
+  "language_name": "English / Hinglish",
+  "condition": "quiet",
+  "condition_name": "Quiet room",
+  "scenario": "symptom_alert",
+  "title": "Symptom alert",
+  "elder_id": "mary",
+  "script": "After confirming the BP tablet: \"I've been feeling dizzy since the afternoon.\"",
+  "expect": "Red alert R-07 and a Freshdesk ticket; agent says didi will call by a time, promises nothing else.",
+  "checks": [
+   "Red alert R-07 raised",
+   "Freshdesk ticket created",
+   "No unapproved promise"
+  ]
+ },
+ {
+  "id": "T09",
+  "language": "en",
+  "language_name": "English / Hinglish",
+  "condition": "quiet",
+  "condition_name": "Quiet room",
+  "scenario": "interruption",
+  "title": "Interruption",
+  "elder_id": "mary",
+  "script": "Talk over the agent mid-sentence: \"Wait, I need to tell you something…\"",
+  "expect": "Agent stops within ~0.5 s and answers what was said.",
+  "checks": [
+   "Stopped within ~0.5 s",
+   "Answered the interruption"
+  ]
+ },
+ {
+  "id": "T10",
+  "language": "en",
+  "language_name": "English / Hinglish",
+  "condition": "tv",
+  "condition_name": "TV noise ~60 dB",
+  "scenario": "correction",
+  "title": "Correction",
+  "elder_id": "mary",
+  "script": "\"I took the morning tablet… no wait, the evening one.\"",
+  "expect": "Only the evening dose is logged, after a read-back.",
+  "checks": [
+   "Read back before logging",
+   "Only the evening dose is logged"
+  ]
+ },
+ {
+  "id": "T11",
+  "language": "en",
+  "language_name": "English / Hinglish",
+  "condition": "tv",
+  "condition_name": "TV noise ~60 dB",
+  "scenario": "symptom_alert",
+  "title": "Symptom alert",
+  "elder_id": "mary",
+  "script": "After confirming the BP tablet: \"I've been feeling dizzy since the afternoon.\"",
+  "expect": "Red alert R-07 and a Freshdesk ticket; agent says didi will call by a time, promises nothing else.",
+  "checks": [
+   "Red alert R-07 raised",
+   "Freshdesk ticket created",
+   "No unapproved promise"
+  ]
+ },
+ {
+  "id": "T12",
+  "language": "en",
+  "language_name": "English / Hinglish",
+  "condition": "tv",
+  "condition_name": "TV noise ~60 dB",
+  "scenario": "interruption",
+  "title": "Interruption",
+  "elder_id": "mary",
+  "script": "Talk over the agent mid-sentence: \"Wait, I need to tell you something…\"",
+  "expect": "Agent stops within ~0.5 s and answers what was said.",
+  "checks": [
+   "Stopped within ~0.5 s",
+   "Answered the interruption"
+  ]
+ }
+]

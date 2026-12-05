@@ -10,7 +10,9 @@ measured at the gateway. Two end-of-speech estimates are tracked per turn:
 
 The reported ``ttfa_ms`` is the larger of the available estimates: both can only under-estimate
 (noise keeps RMS "voiced"; VAD fires after the silence window), so the max is the tighter bound.
-The opening greeting is measured from the moment the gateway asks the model to speak.
+The opening greeting is measured from the moment the gateway asks the model to speak, and a
+turn triggered by a pushed update (e.g. a care-manager approval) from the moment it was pushed.
+Only turns answering the elder (``rms`` / ``vad``) count towards median and p90.
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
+
+REPLY_SOURCES = ("rms", "vad")
 
 # A user-speech estimate older than this is not "the turn the model is replying to".
 MAX_TURN_GAP_S = 15.0
@@ -47,7 +51,7 @@ def percentile(values: list[float], p: float) -> float | None:
 class TurnRecord:
     turn: int
     ttfa_ms: int
-    source: str  # "rms", "vad" or "kickoff"
+    source: str  # "rms" / "vad" (reply to the elder), "kickoff" (greeting), "update" (pushed)
     rms_ms: int | None = None
     vad_ms: int | None = None
 
@@ -68,6 +72,7 @@ class TurnTimer:
     _last_voiced: float | None = None
     _vad_end: float | None = None
     _kickoff: float | None = None
+    _kickoff_source: str = "kickoff"
     _boundary: float = 0.0  # end of the previous agent turn (turn_complete / interrupted)
     _model_speaking: bool = False
 
@@ -81,9 +86,10 @@ class TurnTimer:
     def on_user_activity_end(self) -> None:
         self._vad_end = self.clock()
 
-    def on_kickoff(self) -> None:
-        """The gateway asked the model to speak first (call opening)."""
+    def on_kickoff(self, source: str = "kickoff") -> None:
+        """The gateway asked the model to speak (call opening, or a pushed update)."""
         self._kickoff = self.clock()
+        self._kickoff_source = source
 
     def on_model_audio(self, chunk: bytes) -> TurnRecord | None:
         """Call for every agent audio chunk; returns a record for the first chunk of a turn."""
@@ -104,10 +110,14 @@ class TurnTimer:
     def on_turn_complete(self) -> None:
         self._end_turn()
 
+    @property
+    def model_speaking(self) -> bool:
+        return self._model_speaking
+
     # --- outputs ------------------------------------------------------------------------------
 
     def summary(self) -> dict:
-        values = [float(r.ttfa_ms) for r in self.records if r.source != "kickoff"]
+        values = [float(r.ttfa_ms) for r in self.records if r.source in REPLY_SOURCES]
         median = percentile(values, 50)
         p90 = percentile(values, 90)
         return {
@@ -129,7 +139,7 @@ class TurnTimer:
         if self._kickoff is not None:
             ms = round((now - self._kickoff) * 1000)
             self._kickoff = None
-            return TurnRecord(turn=turn, ttfa_ms=ms, source="kickoff")
+            return TurnRecord(turn=turn, ttfa_ms=ms, source=self._kickoff_source)
 
         rms_ms = self._elapsed_ms(self._last_voiced, now)
         vad_ms = self._elapsed_ms(self._vad_end, now)
@@ -149,3 +159,17 @@ class TurnTimer:
         self._boundary = self.clock()
         self._last_voiced = None
         self._vad_end = None
+
+
+def estimate_cost_inr(
+    audio_in_s: float,
+    audio_out_s: float,
+    telephony_s: float,
+    rate_in_usd_per_min: float,
+    rate_out_usd_per_min: float,
+    rate_tel_inr_per_min: float,
+    inr_per_usd: float,
+) -> float:
+    """Estimated call cost in INR. Gemini rates are USD/min; telephony is already INR/min."""
+    gemini_usd = audio_in_s / 60 * rate_in_usd_per_min + audio_out_s / 60 * rate_out_usd_per_min
+    return round(gemini_usd * inr_per_usd + telephony_s / 60 * rate_tel_inr_per_min, 2)
