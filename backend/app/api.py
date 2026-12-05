@@ -369,7 +369,8 @@ def _describe(kind: str, value: dict[str, Any]) -> str:
         taken = "taken" if value.get("taken") else "NOT taken"
         return f"{value.get('medicine')} ({value.get('time')}) {taken}"
     if kind == "symptom":
-        return f"{value.get('symptom')}, {value.get('severity')}, since {value.get('since')}"
+        since = str(value.get("since") or "").removeprefix("since ")
+        return f"{value.get('symptom')}, {value.get('severity')}, since {since}"
     return f"{value.get('mood_word')} ({value.get('score')}/5)"
 
 

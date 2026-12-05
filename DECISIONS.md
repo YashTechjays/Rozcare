@@ -115,3 +115,47 @@ Short log of choices made while building. Newest at the bottom of each day.
 - Smoke (plain session, Hindi): greeting in Hindi, 781 ms to first audio.
 - Smoke (`--elder kamla`, full prompt + 10 tools): the agent called `get_care_plan`, then greeted
   "Namaste Kamla ji… daily check-in call"; 1,384 ms to first audio including the tool round trip.
+
+### 2026-12-05: autonomous end-to-end calls and what they fixed
+
+Ten full calls against real Gemini, driven by a scripted TTS "Kamla" over the browser WebSocket,
+with the console approving the visit. Each run surfaced something; all fixes have unit tests.
+
+- **Read-back is enforced by the server, not the prompt.** Run 1: the model logged a dose and
+  only then asked "Sahi hai?", and logged a mood and a severity the elder never gave. Write tools
+  are now two-step (stage, then commit), and a commit needs agent speech after staging plus a
+  clear yes as the elder's *latest* answer in the live transcript (first yes/no word decides; a
+  bare "ji"/"hmm" is yes; anything else is unclear and stays staged). A read-back spoken just
+  before the staging call counts. Severe emergency symptoms skip the gate.
+- **The model sometimes skips the commit call** (run 5: Amlodipine confirmed but never saved, so
+  R-07 stayed green and the agent told the elder both doses were noted). Confirmed staged
+  entries are now saved by the server before any other tool runs and at hang-up, with an
+  `server_settle` audit row.
+- **Alerts no longer depend on the model calling `raise_alert`.** Rules run after every saved
+  entry; a new amber/red result creates the alert and ticket, and the save's reply tells the
+  agent what to say.
+- **Input transcripts lag the audio by ~2–2.5 s.** The commit waits up to 4 s for the elder's
+  answer to appear; in practice it now arrives before the model's commit call.
+- **The model sometimes says goodbye without `end_call`** (2 of 4 runs before the prompt fix).
+  The gateway ends the call after a turn containing a clear farewell (alvida / goodbye / khuda
+  hafiz / "call rakhti hoon"), only after the first 20 s.
+- **Hang-up waits for the goodbye.** `agent_hangup` used to fire on the `turn_complete` of the
+  segment before the `end_call` tool, cutting the goodbye off; it now waits for model audio after
+  the tool response.
+- **Care-manager updates wait for the agent to pause.** Pushing the approval text mid-sentence
+  cut the agent off (and counted as a barge-in); updates are queued until `turn_complete`.
+- **Latency honesty.** A `turn_complete` that carried only a tool call no longer resets the
+  clock, so tool round trips count (the slowest turn had been missing). Replies starting within
+  200 ms of the elder's last voiced frame are "overlap", not replies, and are excluded (a 3 ms
+  "reply" had been pulling the median down). Each turn records how many tool calls it waited on.
+- **Mic frames before Gemini connects are ignored** (they were counted as dropped frames).
+- **Prompt:** one question per turn; read back first then stage; commit before speaking (speaking
+  before the commit made the model repeat itself three times in run 4); call `request_visit`
+  right away when asked; never say tool names; the call's chosen language overrides the elder's
+  record (run 8 stayed in Hindi while the elder spoke English).
+- **VAD silence kept at Gemini's default.** 500 ms shaved ~0.2 s off plain turns but lost the
+  "nahi nahi, shaam wali" correction from the transcript; elders pause mid-sentence.
+- **Not done: `NON_BLOCKING` function calls.** They could let the agent speak while saving
+  (write turns ~2.2 s → ~1.4 s) but change the read-back protocol that now works, and Vertex
+  support for this model is unverified. Candidate after the deadline.
+- Stripped transcript junk the model emits ("---" lines, `<speaker:default>`, `{{pause}}`).

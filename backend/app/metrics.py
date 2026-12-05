@@ -28,6 +28,9 @@ REPLY_SOURCES = ("rms", "vad")
 
 # A user-speech estimate older than this is not "the turn the model is replying to".
 MAX_TURN_GAP_S = 15.0
+# Model audio this soon after the elder's last voiced frame means they were talking over each
+# other, not a reply: recorded as "overlap" and kept out of the median / p90.
+OVERLAP_MS = 200
 
 
 def pcm16_rms(frame: bytes) -> float:
@@ -51,9 +54,11 @@ def percentile(values: list[float], p: float) -> float | None:
 class TurnRecord:
     turn: int
     ttfa_ms: int
-    source: str  # "rms" / "vad" (reply to the elder), "kickoff" (greeting), "update" (pushed)
+    # "rms" / "vad" (reply to the elder), "kickoff" (greeting), "update" (pushed), "overlap"
+    source: str
     rms_ms: int | None = None
     vad_ms: int | None = None
+    tool_calls: int = 0  # tool round trips the elder waited through before this reply
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -108,6 +113,10 @@ class TurnTimer:
         self._end_turn()
 
     def on_turn_complete(self) -> None:
+        if not self._model_speaking:
+            # A turn that was only a tool call: the elder is still waiting for the spoken reply,
+            # so keep timing from the end of their speech (tool round trips count as latency).
+            return
         self._end_turn()
 
     @property
@@ -147,6 +156,8 @@ class TurnTimer:
         if not candidates:
             return None  # unprompted model speech: nothing to measure against
         ttfa_ms, source = max(candidates)
+        if ttfa_ms < OVERLAP_MS:
+            source = "overlap"
         return TurnRecord(turn, ttfa_ms=ttfa_ms, source=source, rms_ms=rms_ms, vad_ms=vad_ms)
 
     def _elapsed_ms(self, t: float | None, now: float) -> int | None:

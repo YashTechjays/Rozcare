@@ -47,12 +47,14 @@ class LiveCall:
         call: dict[str, Any],
         elder: dict[str, Any],
         session: CallSession,
+        ctx: tools.ToolContext,
     ) -> None:
         self.store = store
         self.settings = settings
         self.call = call
         self.elder = elder
         self.session = session
+        self.ctx = ctx
 
     @classmethod
     async def open(
@@ -109,7 +111,8 @@ class LiveCall:
             **session_kwargs,
         )
         ctx.request_end = lambda _summary: session.request_end()
-        return cls(store, settings, call, elder, session)
+        ctx.speech = lambda: session.speech
+        return cls(store, settings, call, elder, session, ctx)
 
     async def run(self) -> None:
         call_id = self.call["id"]
@@ -127,6 +130,10 @@ class LiveCall:
     async def _finish(self) -> None:
         call_id = self.call["id"]
         session = self.session
+        try:  # entries the elder confirmed but the model never committed
+            await tools.settle_staged(self.ctx)
+        except Exception:
+            log.exception("call %s: settling staged entries failed", call_id)
         quality = session.summary or session.timer.summary()
         s = self.settings
         cost = estimate_cost_inr(

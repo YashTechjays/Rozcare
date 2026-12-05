@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime
@@ -35,11 +36,20 @@ INPUT_MIME = "audio/pcm;rate=16000"
 UPLINK_QUEUE_FRAMES = 50  # ~1 s of 20 ms frames; older frames are dropped beyond this
 UPLINK_BATCH_FRAMES = 5  # coalesce a backlog into one send of up to ~100 ms
 _STREAM_END = b""  # queue sentinel: tell the Live API the mic stream paused (mute)
-# After the agent ends the call, the browser hangs up when its playback drains; this is the
-# server-side fallback if it never does.
+# After end_call, the browser hangs up once the goodbye has played; this is the server-side
+# fallback if that never happens.
 HANGUP_FALLBACK_S = 20.0
 
 LANGUAGE_CODES = {"hi": "hi-IN", "en": "en-US"}
+# markup the model sometimes leaks into its transcript, e.g. "<speaker:default>" or "{{pause}}"
+_TRANSCRIPT_MARKUP = re.compile(r"<speaker:[^>]*>|\{\{[^}]*\}\}")
+# A spoken farewell ends the call even if the model forgot end_call (it does, sometimes).
+FAREWELL = re.compile(
+    r"\b(alvida|goodbye|good bye|bye[- ]bye|khuda hafiz|(call|phone) (rakhti|rakh rahi|khatam))\b"
+    r"|अलविदा",
+    re.IGNORECASE,
+)
+MIN_CALL_S_FOR_FAREWELL = 20.0
 
 
 class LiveConfigError(RuntimeError):
@@ -140,6 +150,8 @@ class CallSession:
         self._system_prompt = system_prompt
         self._tool_runner = tool_runner
         self.transcript: list[dict[str, str]] = []
+        # every transcript chunk in arrival order; tools use it to check read-back happened
+        self.speech: list[tuple[str, str]] = []
         self.dropped_frames = 0
         self.summary: dict[str, Any] | None = None
         self.failed = False
@@ -151,15 +163,21 @@ class CallSession:
         self._side_tasks: set[asyncio.Task[Any]] = set()
         self._tool_lock = asyncio.Lock()
         self._end_requested = False
-        self._hangup_pending = False
+        self._tools_before_reply = 0  # tool calls since the last measured reply started
+        self._pending_updates: list[str] = []  # care-manager updates held until the agent pauses
+        self._hangup_armed = False  # end_call answered; waiting for the spoken goodbye
+        self._goodbye_spoken = False
+        self._hangup_sent = False
+        self._turn_agent_text = ""  # what the agent said in the current turn
+        self._started_at: float | None = None
         self._turn_boundary = True  # next transcript text starts a new entry
 
     # --- adapter-facing API -------------------------------------------------------------------
 
     def push_audio(self, frame: bytes) -> None:
         """Queue one PCM16 16 kHz mono frame from the caller. Never blocks."""
-        if self._closed.is_set() or self._muted or not frame:
-            return
+        if self._closed.is_set() or self._muted or not frame or self._live is None:
+            return  # before the Live connection is up there is nobody to hear it
         self.timer.on_user_audio(frame)
         self._enqueue(frame)
 
@@ -180,11 +198,20 @@ class CallSession:
         """Push a text update into the live conversation (e.g. a care-manager approval)."""
         if self._live is None or self._closed.is_set():
             return False
-        if not self.timer.model_speaking:
-            self.timer.on_kickoff(source="update")
+        if self.timer.model_speaking:
+            # Sending now would cut the agent off mid-sentence; deliver when its turn ends.
+            self._pending_updates.append(text)
+            self._log("inform_deferred", text=text)
+        else:
+            self._send_update(text)
+        return True
+
+    def _send_update(self, text: str) -> None:
+        if self._live is None:
+            return
+        self.timer.on_kickoff(source="update")
         self._side(self._live.send_realtime_input(text=text), "inform")
         self._log("inform", text=text)
-        return True
 
     async def run(self) -> None:
         """Connect and pump audio until the caller hangs up or the Live connection ends."""
@@ -195,6 +222,7 @@ class CallSession:
             config = build_live_config(self._settings, self.language, self._system_prompt, tools)
             async with connector(config) as live:
                 self._live = live
+                self._started_at = asyncio.get_running_loop().time()
                 await self._emit({"type": "ready", "call_id": self.call_id})
                 self.timer.on_kickoff()
                 await live.send_realtime_input(text=KICKOFF_TEXT)
@@ -308,28 +336,56 @@ class CallSession:
             for part in sc.model_turn.parts or []:
                 if part.inline_data is None or not part.inline_data.data:
                     continue
+                if self._hangup_armed:
+                    self._goodbye_spoken = True
                 record = self.timer.on_model_audio(part.inline_data.data)
                 if record is not None:
+                    record.tool_calls = self._tools_before_reply
+                    self._tools_before_reply = 0
                     self._log("turn_latency", **record.as_dict())
                     await self._emit({"type": "latency", **record.as_dict()})
                 await self._safe(self._on_audio(part.inline_data.data))
 
-        if sc.output_transcription is not None and sc.output_transcription.text:
-            await self._add_transcript("agent", sc.output_transcription.text)
+        out_text = sc.output_transcription.text if sc.output_transcription is not None else None
+        if out_text:
+            out_text = _TRANSCRIPT_MARKUP.sub("", out_text)
+            if out_text.strip(" -\n"):  # the model sometimes emits bare "---" lines
+                await self._add_transcript("agent", out_text)
 
         if sc.turn_complete:
             self._turn_boundary = True
             self.timer.on_turn_complete()
             await self._emit({"type": "turn_complete"})
-            if self._hangup_pending:
-                self._hangup_pending = False
+            while self._pending_updates and not self.timer.model_speaking:
+                self._send_update(self._pending_updates.pop(0))
+            if self._goodbye_spoken and not self._hangup_sent:
+                # the goodbye has been generated; the client hangs up when its playback drains
+                self._hangup_sent = True
+                await self._emit({"type": "agent_hangup"})
+            elif self._is_unannounced_farewell():
+                self._log("farewell_without_end_call", text=self._turn_agent_text[-120:])
+                self.ended_by_agent = True
+                self._hangup_sent = True
                 await self._emit({"type": "agent_hangup"})
                 asyncio.get_running_loop().call_later(HANGUP_FALLBACK_S, self.close)
+            self._turn_agent_text = ""
+
+    def _is_unannounced_farewell(self) -> bool:
+        loop_time = asyncio.get_running_loop().time()
+        return (
+            not self._hangup_sent
+            and not self._end_requested
+            and self._started_at is not None
+            and loop_time - self._started_at >= MIN_CALL_S_FOR_FAREWELL
+            and FAREWELL.search(self._turn_agent_text) is not None
+        )
 
     async def _run_tools(self, calls: list[Any]) -> None:
         responses: list[types.FunctionResponse] = []
         async with self._tool_lock:
             for call in calls:
+                if not self.timer.model_speaking:
+                    self._tools_before_reply += 1
                 name = call.name or ""
                 args = dict(call.args or {})
                 self._log("tool_call", tool=name, args=args)
@@ -343,8 +399,9 @@ class CallSession:
         if live is None:
             return
         await live.send_tool_response(function_responses=responses)
-        if self._end_requested:
-            self._hangup_pending = True
+        if self._end_requested and not self._hangup_armed:
+            self._hangup_armed = True
+            asyncio.get_running_loop().call_later(HANGUP_FALLBACK_S, self.close)
 
     # --- helpers ------------------------------------------------------------------------------
 
@@ -377,6 +434,8 @@ class CallSession:
             self.transcript.append({"t": t, "speaker": speaker, "text": text})
         if speaker == "agent":
             self._turn_boundary = False
+            self._turn_agent_text += text
+        self.speech.append((speaker, text))
         await self._emit({"type": "transcript", "speaker": speaker, "text": text})
 
     async def _emit(self, event: dict[str, Any]) -> None:

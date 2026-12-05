@@ -142,3 +142,22 @@ def test_pushed_update_turn_is_measured_from_the_push_and_not_in_median() -> Non
     record = timer.on_model_audio(REPLY)
     assert record is not None and (record.source, record.ttfa_ms) == ("update", 900)
     assert timer.summary()["turns_measured"] == 1
+
+
+def test_tool_call_only_turn_does_not_reset_the_clock() -> None:
+    timer, clock = make_timer()
+    timer.on_user_audio(SPEECH)
+    clock.advance(1.0)
+    timer.on_turn_complete()  # the model answered with a tool call only, no audio yet
+    clock.advance(2.5)  # tool round trips
+    record = timer.on_model_audio(REPLY)
+    assert record is not None and record.ttfa_ms == 3500
+
+
+def test_talking_over_each_other_is_not_counted_as_a_reply() -> None:
+    timer, clock = make_timer()
+    timer.on_user_audio(SPEECH)
+    clock.advance(0.003)  # the model started while the elder was still speaking
+    record = timer.on_model_audio(REPLY)
+    assert record is not None and record.source == "overlap"
+    assert timer.summary()["turns_measured"] == 0

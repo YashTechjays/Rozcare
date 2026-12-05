@@ -7,6 +7,7 @@ from app import calls, tools
 from app.config import get_settings
 from app.integrations.freshdesk import FreshdeskClient
 from app.main import app
+from tests.readback import confirmed
 
 
 class FakeSession:
@@ -49,12 +50,12 @@ async def _alert_with_visit(call_id: str) -> tuple[str, str]:
         call_id=call_id,
         care_manager=await store.get_care_manager(),
     )
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_dose",
         {"medicine": "Amlodipine", "taken": True, "time": "evening", "elder_confirmed": True},
     )
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_symptom",
         {

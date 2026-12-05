@@ -48,11 +48,20 @@ Care console (React) ◀── REST + SSE /api/events ──────┘
 
 - **No medical advice.** The agent never diagnoses, suggests doses or changes them ("Yeh main
   didi se puchhwa deti hoon").
-- **Read-back before every write.** Write tools require `elder_confirmed=true`, and refuse
-  otherwise with an instruction to read back first. Corrections use `undo_last_action`.
+- **Read-back before every write, enforced by the server.** `log_dose`, `log_symptom` and
+  `log_mood` are two-step: the first call only stages the entry; the second saves it only if the
+  agent has spoken since (the read-back) and the elder's latest answer in the live transcript is
+  a clear yes. A "nahi" drops it; an unclear answer keeps it waiting. If the model forgets the
+  second call, the server saves an entry that was clearly confirmed (before the next tool, and at
+  hang-up). Possible-emergency symptoms skip the read-back so the red alert is not delayed.
+  Corrections use `undo_last_action`.
 - **Alert levels come from deterministic JSON rules** (`backend/app/rules/default.json`), never
-  from the model. `raise_alert` re-runs the rules and ignores the model's level, and it refuses
-  when the rules are green. *The rules are placeholders, to be authored with a clinician partner.*
+  from the model. The rules run after every saved entry and an amber/red result creates the
+  alert and ticket on the server, so it never depends on the model calling `raise_alert` (which
+  re-runs the rules, ignores the model's level and refuses when green). *The rules are
+  placeholders, to be authored with a clinician partner.*
+- **The call always ends.** If the agent says a clear goodbye without calling `end_call`, the
+  gateway ends the call after that turn.
 - **No unapproved promises.** Visits are created `pending_approval`; the tool tells the agent it
   is not booked. When the care manager approves in the console, the live call is informed.
 - **Emergencies** (fall, chest pain, breathlessness, unconscious): tell the elder to call
@@ -138,6 +147,23 @@ and TV noise, and three scenarios (correction, symptom alert, interruption). Rec
 | English/Hinglish · TV noise | 3 | _tbd_ | _tbd_ | _tbd_ | _tbd_ |
 
 _Filled in from the /tests page after the scripted runs._
+
+### Automated live calls (5 Dec, real Gemini on Vertex, synthetic voice)
+
+Full demo-story calls driven by a scripted caller (macOS TTS voices for Kamla, streamed over the
+same WebSocket as the browser, quiet audio, no TV noise), with the visit approved through the
+console API. Latency is measured at the gateway.
+
+| Call | Language | Story steps passed | Barge-in stop | TTFA median | TTFA p90 |
+| --- | --- | --- | --- | --- | --- |
+| run 7 | Hindi | correction, 2 doses, R-07 red alert, visit approved + relayed, mood, end_call | 532 ms | 2,182 ms | 2,635 ms |
+| run 9 | English | same (agent replied in English) | 465 ms | 2,358 ms | 2,546 ms |
+| run 10 | Hindi | same | 494 ms | 2,384 ms | 3,138 ms |
+
+Turns with no tool call answer in about 1.4 s (greeting about 1.4 s). Turns that save an entry
+take about 2.0–2.6 s, because each function call is a model round trip (our tools answer in
+under 5 ms). "Barge-in stop" is from the elder starting to talk over the agent to Gemini's
+`interrupted` signal.
 
 ## Roadmap
 

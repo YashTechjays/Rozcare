@@ -81,6 +81,11 @@ export default function LatencyChart({ turns }: Props) {
           <div className="text-navy/60">
             measured from {hover.source === 'vad' ? 'Gemini end-of-speech' : 'last voiced frame'}
           </div>
+          {!!hover.tool_calls && (
+            <div className="text-navy/60">
+              includes {hover.tool_calls} tool call{hover.tool_calls > 1 ? 's' : ''} (save / rules)
+            </div>
+          )}
         </div>
       )}
     </figure>

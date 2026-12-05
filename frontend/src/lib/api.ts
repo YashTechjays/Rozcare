@@ -49,9 +49,10 @@ export type CallQuality = {
 export type LatencyTurn = {
   turn: number
   ttfa_ms: number
-  source: 'rms' | 'vad' | 'kickoff' | 'update'
+  source: 'rms' | 'vad' | 'kickoff' | 'update' | 'overlap'
   rms_ms: number | null
   vad_ms: number | null
+  tool_calls?: number
 }
 
 export type CallListItem = {

@@ -130,7 +130,8 @@ def test_barge_in_is_forwarded_and_counted() -> None:
     closed = events[-1]
     assert closed["type"] == "closed"
     assert closed["summary"]["barge_ins"] == 1
-    assert closed["summary"]["turns_measured"] == 1
+    # greeting + the reply (the fake answers instantly, so it is recorded as an overlap)
+    assert [r.source for r in session.timer.records] == ["kickoff", "overlap"]
     # mic audio reached the Live API as 16 kHz PCM blobs
     blobs = [s["audio"] for s in live.sent if "audio" in s]
     assert blobs and all(b.mime_type == "audio/pcm;rate=16000" for b in blobs)
@@ -253,7 +254,8 @@ def test_tool_calls_are_answered_and_end_call_hangs_up() -> None:
     )
     gate = asyncio.Event()
     goodbye = ["after_tool_response", audio_msg(), content_msg(turn_complete=True)]
-    live = ToolLive([[tool_msg], goodbye], gate)
+    # the turn that carried the tool call completes before the goodbye is spoken
+    live = ToolLive([[tool_msg, content_msg(turn_complete=True)], goodbye], gate)
     events: list[dict] = []
 
     @asynccontextmanager
@@ -285,6 +287,9 @@ def test_tool_calls_are_answered_and_end_call_hangs_up() -> None:
     assert sent_responses[0].id == "fc1" and sent_responses[0].response == {"status": "ok"}
     kinds = types_of(events)
     assert kinds.index("tool") < kinds.index("agent_hangup")
+    assert kinds.count("agent_hangup") == 1
+    # hang-up waits for the goodbye: it follows the second turn_complete, not the first
+    assert kinds.index("agent_hangup") > len(kinds) - 1 - kinds[::-1].index("turn_complete")
     assert session.ended_by_agent
 
 
@@ -360,3 +365,60 @@ def test_parallel_function_calls_run_in_order_with_one_response() -> None:
     asyncio.run(asyncio.wait_for(session.run(), timeout=5))
     assert order == ["log_symptom", "check_rules"]
     assert [[r.id for r in batch] for batch in responses] == [["a", "b"]]
+
+
+def test_care_manager_update_waits_until_the_agent_stops_speaking() -> None:
+    update = "[Update from the care manager] Visit approved."
+    turns = [
+        [audio_msg(), content_msg(turn_complete=True)],
+        [audio_msg(), audio_msg(), content_msg(turn_complete=True)],
+    ]
+    gate = asyncio.Event()
+    live = FakeLive(turns, gate)
+    seen: dict[str, Any] = {"chunks": 0}
+
+    @asynccontextmanager
+    async def connector(config):
+        yield live
+
+    async def on_audio(_: bytes) -> None:
+        seen["chunks"] += 1
+        if seen["chunks"] == 2:  # the agent is mid-sentence in its second turn
+            assert session.inform(update)
+            seen["sent_while_speaking"] = {"text": update} in live.sent
+
+    async def on_event(event: dict) -> None:
+        if event["type"] == "turn_complete":
+            if not gate.is_set():
+                gate.set()
+            elif "after_turn" not in seen:
+                seen["after_turn"] = True
+                await asyncio.sleep(0.05)  # let the deferred send run
+                session.close()
+
+    session = CallSession(
+        "c", "hi", on_audio=on_audio, on_event=on_event,
+        settings=Settings(_env_file=None), connector=connector,
+    )  # fmt: skip
+    asyncio.run(asyncio.wait_for(session.run(), timeout=5))
+
+    assert seen["sent_while_speaking"] is False
+    assert {"text": update} in live.sent
+
+
+def test_spoken_farewell_hangs_up_even_without_end_call(monkeypatch) -> None:
+    import app.live.session as session_module
+
+    monkeypatch.setattr(session_module, "MIN_CALL_S_FOR_FAREWELL", 0.0)
+    goodbye = [
+        audio_msg(),
+        content_msg(output_transcription=types.Transcription(text="Apna khayal rakhiye. ")),
+        content_msg(output_transcription=types.Transcription(text="Alvida ji.")),
+        content_msg(turn_complete=True),
+    ]
+    session, _, _, events = run_session(
+        [[audio_msg(), content_msg(turn_complete=True)], goodbye, []]
+    )
+    kinds = types_of(events)
+    assert kinds.count("agent_hangup") == 1
+    assert session.ended_by_agent

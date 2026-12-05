@@ -3,14 +3,18 @@
 Every tool returns quickly with a small JSON-able dict: slow work (Freshdesk) is started in the
 background. Every call writes an ``audit`` row with its latency and publishes a console event.
 Safety rules enforced here, not only in the prompt:
-- write tools refuse entries the elder has not confirmed after read-back;
+- read-back is a two-step protocol: the first write call only stages the entry; a second call
+  commits it, and only if the agent has spoken since (the read-back) and the elder then answered
+  without saying no (checked against the live transcript, not the model's own flag);
 - alert levels come from the rules engine, never from the model's ``level`` argument;
 - visits are created as ``pending_approval`` and the agent is told they are not booked.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -31,11 +35,34 @@ log = logging.getLogger("rozcare.tools")
 
 SEVERITIES = {"mild", "moderate", "severe"}
 BP_WORDS = ("bp", "blood pressure", "pressure")
-NOT_CONFIRMED = {
-    "status": "not_logged",
-    "error": "Not confirmed. Read the entry back in one short sentence, ask 'Sahi hai?', and "
-    "call again with elder_confirmed=true only after they say yes.",
-}
+# Possible-emergency symptoms (rule R-01) skip the read-back so the red alert is not delayed.
+EMERGENCY_WORDS = (
+    "fall", "fell", "chest pain", "breath", "unconscious", "faint",
+    "gir", "seene", "saans", "behosh",
+)  # fmt: skip
+# How long a commit call waits for the elder's answer to reach the transcript.
+ANSWER_WAIT_S = 4.0  # Gemini's input transcript lags the speech by ~2-2.5 s
+ANSWER_POLL_S = 0.1
+AFFIRM_WORDS = {
+    "haan", "han", "haa", "ha", "haanji", "hanji", "हाँ", "हां", "हा", "हाँजी", "हांजी",
+    "sahi", "सही", "theek", "thik", "ठीक", "bilkul", "बिल्कुल", "yes", "yeah", "yep",
+    "correct", "right", "ok", "okay", "ओके",
+}  # fmt: skip
+SOFT_YES_WORDS = {"ji", "jee", "जी", "hmm", "hm", "हम्म", "accha", "achha", "अच्छा"}
+DENY_WORDS = {
+    "nahi", "nahin", "nai", "नहीं", "नही", "ना", "no", "nope", "not", "galat", "गलत", "wrong",
+}  # fmt: skip
+
+
+@dataclass
+class Staged:
+    """An entry the agent proposed, waiting for read-back and the elder's yes."""
+
+    key: str
+    match: tuple[Any, ...]  # values that must not change between proposal and commit
+    speech_mark: int  # where the read-back starts in the call's speech log
+    kind: str  # care_log type
+    value: dict[str, Any]  # the entry to write
 
 
 @dataclass
@@ -48,6 +75,10 @@ class ToolContext:
     care_manager: dict[str, Any] = field(default_factory=dict)
     request_end: Callable[[str], None] = lambda summary: None
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
+    # the live call's transcript chunks, (speaker, text) in arrival order
+    speech: Callable[[], list[tuple[str, str]]] = lambda: []
+    staged: dict[str, Staged] = field(default_factory=dict)
+    committed: dict[str, tuple[Any, ...]] = field(default_factory=dict)
 
     @property
     def manager_name(self) -> str:
@@ -63,6 +94,8 @@ async def dispatch(ctx: ToolContext, name: str, args: dict[str, Any] | None) -> 
     started = time.perf_counter()
     fn = TOOLS.get(name)
     try:
+        if name not in WRITE_TOOLS:
+            await settle_staged(ctx)  # save confirmed entries the model forgot to commit
         if fn is None:
             result: dict[str, Any] = {"status": "error", "error": f"unknown tool {name}"}
         else:
@@ -128,10 +161,8 @@ async def check_rules(ctx: ToolContext) -> dict[str, Any]:
 
 
 async def log_dose(
-    ctx: ToolContext, medicine: str, taken: bool, time: str, elder_confirmed: bool
+    ctx: ToolContext, medicine: str, taken: bool, time: str, elder_confirmed: bool = False
 ) -> dict[str, Any]:
-    if not elder_confirmed:
-        return NOT_CONFIRMED
     med = _match_medicine(ctx.elder, medicine)
     value = {
         "medicine": med["name"] if med else medicine,
@@ -139,32 +170,48 @@ async def log_dose(
         "time": time,
         "medicine_class": med["medicine_class"] if med else "unknown",
     }
+    taken_word = "taken" if taken else "NOT taken"
+    key, readable = f"dose:{value['medicine']}", f"{value['medicine']} {taken_word}"
+    gate = await _read_back_gate(ctx, "dose", key, (value["taken"],), readable, value)
+    if gate is not None:
+        return gate
     entry = await _log(ctx, "dose", value)
-    return {"status": "logged", "entry_id": entry["id"], **value}
+    return {"status": "logged", "entry_id": entry["id"], **value} | await _alert_news(ctx)
 
 
 async def log_symptom(
-    ctx: ToolContext, symptom: str, since: str, severity: str, elder_confirmed: bool
+    ctx: ToolContext, symptom: str, since: str, severity: str, elder_confirmed: bool = False
 ) -> dict[str, Any]:
-    if not elder_confirmed:
-        return NOT_CONFIRMED
     severity = severity.lower().strip()
     if severity not in SEVERITIES:
         raise ValueError(f"severity must be one of {sorted(SEVERITIES)}")
-    entry = await _log(ctx, "symptom", {"symptom": symptom, "since": since, "severity": severity})
-    return {"status": "logged", "entry_id": entry["id"], "next": "Call check_rules now."}
+    since = re.sub(r"^\s*since\s+", "", since, flags=re.IGNORECASE)
+    value = {"symptom": symptom, "since": since, "severity": severity}
+    emergency = severity == "severe" and any(w in symptom.lower() for w in EMERGENCY_WORDS)
+    if not emergency:  # a possible emergency is logged at once: the red alert must not wait
+        readable = f"{symptom}, {severity}, since {since}"
+        gate = await _read_back_gate(ctx, "symptom", "symptom", (severity,), readable, value)
+        if gate is not None:
+            return gate
+    entry = await _log(ctx, "symptom", value)
+    # Rules (and any alert) come back with the save, which saves the model a round trip.
+    rules = await check_rules(ctx)
+    return {"status": "logged", "entry_id": entry["id"], "rules": rules} | await _alert_news(ctx)
 
 
 async def log_mood(
-    ctx: ToolContext, mood_word: str, score: int, elder_confirmed: bool
+    ctx: ToolContext, mood_word: str, score: int, elder_confirmed: bool = False
 ) -> dict[str, Any]:
-    if not elder_confirmed:
-        return NOT_CONFIRMED
     score = int(score)
     if not 1 <= score <= 5:
         raise ValueError("score must be 1-5")
-    entry = await _log(ctx, "mood", {"mood_word": mood_word, "score": score})
-    return {"status": "logged", "entry_id": entry["id"]}
+    value = {"mood_word": mood_word, "score": score}
+    readable = f"mood {mood_word} ({score}/5)"
+    gate = await _read_back_gate(ctx, "mood", "mood", (score,), readable, value)
+    if gate is not None:
+        return gate
+    entry = await _log(ctx, "mood", value)
+    return {"status": "logged", "entry_id": entry["id"]} | await _alert_news(ctx)
 
 
 async def undo_last_action(ctx: ToolContext) -> dict[str, Any]:
@@ -173,42 +220,19 @@ async def undo_last_action(ctx: ToolContext) -> dict[str, Any]:
         return {"status": "nothing_to_undo"}
     last = entries[-1]
     await ctx.store.update_care_log(last["id"], undone=True)
+    ctx.committed.clear()
     bus.publish("care_log.undone", call_id=ctx.call_id, entry_id=last["id"], entry=last)
     return {"status": "undone", "type": last["type"], **last["value"]}
 
 
 async def raise_alert(ctx: ToolContext, level: str, reason: str) -> dict[str, Any]:
-    result = await _evaluate(ctx)
-    if result.level == "green":
+    alert, _ = await ensure_alert(ctx, agent_level=level, agent_reason=reason)
+    if alert is None:
         return {
             "status": "not_raised",
             "error": "The rules engine found nothing to alert on. Do not tell the elder an alert "
             "was raised.",
         }
-    existing = [
-        a
-        for a in await ctx.store.list_alerts(call_id=ctx.call_id)
-        if a["rule_id"] == result.rule_id
-    ]
-    if existing:
-        alert = existing[0]
-    else:
-        callback_by = _callback_time(ctx, result.level)
-        alert = await ctx.store.create_alert(
-            {
-                "elder_id": ctx.elder["id"],
-                "call_id": ctx.call_id,
-                "level": result.level,  # from the rules engine, not from the model
-                "rule_id": result.rule_id,
-                "reason": result.reason,
-                "agent_reason": reason,
-                "agent_level": level,
-                "callback_by": callback_by,
-                "sync_status": "pending" if ctx.freshdesk.enabled else "disabled",
-            }
-        )
-        bus.publish("alert.created", call_id=ctx.call_id, alert=alert)
-        ticket_sync.start_alert_ticket(ctx.store, ctx.freshdesk, alert["id"])
     return {
         "status": "raised",
         "alert_id": alert["id"],
@@ -218,6 +242,55 @@ async def raise_alert(ctx: ToolContext, level: str, reason: str) -> dict[str, An
         "care_manager": ctx.manager_name,
         "say": f"Tell the elder {ctx.manager_name} will call by {alert['callback_by']}. "
         "Do not promise anything else.",
+    }
+
+
+async def ensure_alert(
+    ctx: ToolContext, agent_level: str | None = None, agent_reason: str | None = None
+) -> tuple[dict[str, Any] | None, bool]:
+    """The open alert for today's rules result, created (with its ticket) if it is new.
+
+    Runs after every saved entry, so an amber/red result always reaches the care manager even
+    if the model never calls raise_alert. Returns (alert or None when green, created_now).
+    """
+    result = await _evaluate(ctx)
+    if result.level == "green":
+        return None, False
+    for alert in await ctx.store.list_alerts(call_id=ctx.call_id):
+        if alert["rule_id"] == result.rule_id:
+            return alert, False
+    alert = await ctx.store.create_alert(
+        {
+            "elder_id": ctx.elder["id"],
+            "call_id": ctx.call_id,
+            "level": result.level,  # from the rules engine, not from the model
+            "rule_id": result.rule_id,
+            "reason": result.reason,
+            "agent_reason": agent_reason,
+            "agent_level": agent_level,
+            "callback_by": _callback_time(ctx, result.level),
+            "sync_status": "pending" if ctx.freshdesk.enabled else "disabled",
+        }
+    )
+    bus.publish("alert.created", call_id=ctx.call_id, alert=alert)
+    ticket_sync.start_alert_ticket(ctx.store, ctx.freshdesk, alert["id"])
+    return alert, True
+
+
+async def _alert_news(ctx: ToolContext) -> dict[str, Any]:
+    """Extra fields for a write tool's reply when that entry has just raised an alert."""
+    alert, created = await ensure_alert(ctx)
+    if not (alert and created):
+        return {}
+    return {
+        "alert": {
+            "alert_id": alert["id"],
+            "level": alert["level"],
+            "rule_id": alert["rule_id"],
+            "callback_by": alert["callback_by"],
+        },
+        "say": f"An alert was raised. Tell the elder {ctx.manager_name} will call by "
+        f"{alert['callback_by']}. Do not promise anything else. (No need to call raise_alert.)",
     }
 
 
@@ -257,6 +330,8 @@ async def end_call(ctx: ToolContext, summary: str) -> dict[str, Any]:
     return {"status": "ending", "say": "Say a short, warm goodbye now."}
 
 
+WRITE_TOOLS = {"log_dose", "log_symptom", "log_mood"}
+
 TOOLS: dict[str, ToolFn] = {
     "get_care_plan": get_care_plan,
     "log_dose": log_dose,
@@ -272,6 +347,147 @@ TOOLS: dict[str, ToolFn] = {
 
 
 # --- helpers ----------------------------------------------------------------------------------
+
+
+async def _read_back_gate(
+    ctx: ToolContext,
+    kind: str,
+    key: str,
+    match: tuple[Any, ...],
+    readable: str,
+    value: dict[str, Any],
+) -> dict[str, Any] | None:
+    """None if this entry may be written now; otherwise the reply that tells the model why not.
+
+    First call: stage the entry and ask for a read-back. Second call with the same values:
+    allowed once the agent has spoken (the read-back) and the elder has answered without a no.
+    A call with changed values (a correction) starts over with a new read-back.
+    """
+    await settle_staged(ctx, exclude=key)
+    if ctx.committed.get(key) == match and key not in ctx.staged:
+        return {"status": "already_logged", "entry": readable, "say": "Already saved. Move on."}
+    staged = ctx.staged.get(key)
+    if staged is None or staged.match != match:
+        mark = _read_back_mark(ctx.speech())
+        ctx.staged[key] = Staged(key, match, mark, kind, dict(value))
+        return {
+            "status": "read_back_required",
+            "entry": readable,
+            "say": "Not saved yet. Unless you have just read it back, read it back now in one "
+            "short sentence and ask 'Sahi hai?' (ask nothing else in that turn). After the elder "
+            "says yes, call this tool again with the same values to save it.",
+        }
+    answer = await _answer_after_read_back(ctx, staged.speech_mark)
+    if answer is None:
+        return {
+            "status": "not_logged",
+            "error": "Not saved: read the entry back and wait for the elder's answer first.",
+        }
+    verdict = _answer_verdict(answer)
+    if verdict == "unclear":  # keep it staged: a clear yes to a repeated "Sahi hai?" commits it
+        return {
+            "status": "not_logged",
+            "elder_said": answer,
+            "error": "Not saved: that was not a clear yes. Answer what they said if needed, then "
+            "ask only 'Sahi hai?' again and call again after they say yes.",
+        }
+    del ctx.staged[key]
+    if verdict == "no":
+        return {
+            "status": "not_logged",
+            "elder_said": answer,
+            "error": "The elder did not confirm. Ask what is correct, then read the corrected "
+            "entry back before logging it.",
+        }
+    ctx.committed[key] = match
+    return None
+
+
+def _read_back_mark(speech: list[tuple[str, str]]) -> int:
+    """Where the read-back may start: now, or at the agent's current turn if the agent is the
+    last one who spoke (it read the entry back and then called the tool)."""
+    mark = len(speech)
+    while mark > 0 and speech[mark - 1][0] == "agent":
+        mark -= 1
+    return mark
+
+
+async def settle_staged(ctx: ToolContext, exclude: str | None = None) -> list[dict[str, Any]]:
+    """Save staged entries whose read-back already got a clear yes in the transcript.
+
+    A safety net for the model forgetting the second (commit) call: runs before other tools and
+    when the call ends. A clear no drops the entry; an unclear answer leaves it staged.
+    """
+    saved: list[dict[str, Any]] = []
+    for key, staged in list(ctx.staged.items()):
+        if key == exclude:
+            continue
+        answer = _answer_now(ctx.speech(), staged.speech_mark)
+        verdict = _answer_verdict(answer) if answer else "unclear"
+        if verdict == "unclear":
+            continue
+        del ctx.staged[key]
+        if verdict == "no":
+            continue
+        entry = await _log(ctx, staged.kind, staged.value)
+        ctx.committed[key] = staged.match
+        saved.append(entry)
+        await ctx.store.add_audit(
+            {
+                "call_id": ctx.call_id,
+                "elder_id": ctx.elder["id"],
+                "tool": "server_settle",
+                "args": {"entry": key, "elder_said": answer},
+                "result": {"status": "logged", "entry_id": entry["id"]},
+                "latency_ms": 0,
+            }
+        )
+        log.info("call %s: saved %s after a confirmed read-back", ctx.call_id, key)
+    if saved:
+        await ensure_alert(ctx)
+    return saved
+
+
+def _answer_now(speech: list[tuple[str, str]], mark: int) -> str | None:
+    """The elder's latest answer to the agent since ``mark``: their last run of words that
+    follows agent speech (so a "no" to a first read-back is superseded by a later "haan")."""
+    runs: list[tuple[str, str]] = []  # (speaker, text) with consecutive chunks merged
+    for who, text in speech[mark:]:
+        if runs and runs[-1][0] == who:
+            runs[-1] = (who, runs[-1][1] + text)
+        else:
+            runs.append((who, text))
+    latest, agent_spoke = None, False
+    for who, text in runs:
+        if who == "agent":
+            agent_spoke = True
+        elif agent_spoke:
+            latest = text
+    return (latest or "").strip() or None
+
+
+async def _answer_after_read_back(ctx: ToolContext, mark: int) -> str | None:
+    """Like _answer_now, but waits for the transcript to catch up (it lags the audio)."""
+    deadline = time.monotonic() + ANSWER_WAIT_S
+    while True:
+        answer = _answer_now(ctx.speech(), mark)
+        if answer or not ctx.speech() or time.monotonic() >= deadline:
+            return answer
+        await asyncio.sleep(ANSWER_POLL_S)
+
+
+def _answer_verdict(answer: str) -> str:
+    """'yes' / 'no' from the first yes-or-no word in the elder's answer. A bare "ji" or "hmm"
+    counts as yes; anything else without a yes or no word is 'unclear'."""
+    words = [w for w in re.split(r"[\s,.!?।]+", answer.lower()) if w]
+    for word in words:
+        if word in AFFIRM_WORDS:
+            return "yes"
+        if word in DENY_WORDS:
+            return "no"
+    if words and len(words) <= 2 and all(w in SOFT_YES_WORDS for w in words):
+        return "yes"
+    return "unclear"
 
 
 async def _log(ctx: ToolContext, kind: str, value: dict[str, Any]) -> dict[str, Any]:

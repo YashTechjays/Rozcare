@@ -10,6 +10,7 @@ from app import background, tools
 from app.config import get_settings
 from app.integrations import ticket_sync
 from app.integrations.freshdesk import FreshdeskClient
+from tests.readback import confirmed, speech_log
 
 NOW = datetime(2026, 12, 5, 13, 0, tzinfo=UTC)  # 6:30 PM IST
 
@@ -38,27 +39,104 @@ async def active_entries(ctx):
     return [e for e in await ctx.store.care_log_for_call(ctx.call_id) if not e["undone"]]
 
 
-async def test_write_tools_refuse_unconfirmed_entries(ctx) -> None:
-    result = await tools.dispatch(
-        ctx,
-        "log_dose",
-        {"medicine": "Amlodipine", "taken": True, "time": "evening", "elder_confirmed": False},
-    )
-    assert result["status"] == "not_logged"
+DOSE = {"medicine": "Amlodipine", "taken": True, "time": "evening", "elder_confirmed": True}
+
+
+async def test_first_write_call_only_stages_the_entry(ctx) -> None:
+    speech_log(ctx)
+    result = await tools.dispatch(ctx, "log_dose", DOSE)
+    assert result["status"] == "read_back_required"
+    assert "Amlodipine taken" in result["entry"]
     assert await active_entries(ctx) == []
     audit = await ctx.store.list_audit(ctx.call_id)
     assert audit[0]["tool"] == "log_dose" and audit[0]["latency_ms"] >= 0
 
 
+async def test_commit_without_read_back_and_answer_is_refused(ctx, monkeypatch) -> None:
+    monkeypatch.setattr(tools, "ANSWER_WAIT_S", 0.2)
+    log = speech_log(ctx)
+    log.append(("user", "BP ki goli le li"))
+    await tools.dispatch(ctx, "log_dose", DOSE)
+    # the model ignores the read-back and calls again straight away (elder_confirmed=true)
+    result = await tools.dispatch(ctx, "log_dose", DOSE)
+    assert result["status"] == "not_logged"
+    log.append(("agent", "Aapne shaam ki Amlodipine le li. Sahi hai?"))  # read back, no answer
+    result = await tools.dispatch(ctx, "log_dose", DOSE)
+    assert result["status"] == "not_logged"
+    assert await active_entries(ctx) == []
+
+
+async def test_elder_saying_no_to_the_read_back_blocks_the_write(ctx) -> None:
+    result = await confirmed(ctx, "log_dose", DOSE, answer="Nahi nahi, galat hai")
+    assert result["status"] == "not_logged" and result["elder_said"] == "Nahi nahi, galat hai"
+    assert await active_entries(ctx) == []
+
+
+async def test_yes_after_read_back_saves_once(ctx) -> None:
+    result = await confirmed(ctx, "log_dose", DOSE, answer="हाँ जी, सही है।")
+    assert result["status"] == "logged"
+    assert len(await active_entries(ctx)) == 1
+
+
+async def test_changed_values_need_a_new_read_back(ctx) -> None:
+    log = speech_log(ctx)
+    await tools.dispatch(ctx, "log_dose", DOSE)
+    log.extend([("agent", "Amlodipine le li, sahi hai?"), ("user", "nahi, nahi li")])
+    corrected = await tools.dispatch(ctx, "log_dose", DOSE | {"taken": False})
+    assert corrected["status"] == "read_back_required"
+    log.extend([("agent", "Amlodipine nahi li, sahi hai?"), ("user", "haan")])
+    saved = await tools.dispatch(ctx, "log_dose", DOSE | {"taken": False})
+    assert saved["status"] == "logged" and saved["taken"] is False
+
+
+async def test_read_back_spoken_before_the_first_call_counts(ctx) -> None:
+    log = speech_log(ctx)
+    log.extend([("user", "khana kha liya, mood theek hai"), ("agent", "Mood theek, sahi hai?")])
+    mood = {"mood_word": "theek", "score": 3}
+    assert (await tools.dispatch(ctx, "log_mood", mood))["status"] == "read_back_required"
+    log.append(("user", "haan ji"))
+    assert (await tools.dispatch(ctx, "log_mood", mood))["status"] == "logged"
+
+
+async def test_possible_emergency_is_logged_without_read_back(ctx) -> None:
+    speech_log(ctx)
+    result = await tools.dispatch(
+        ctx,
+        "log_symptom",
+        {"symptom": "fall (gir gayi)", "since": "just now", "severity": "severe"},
+    )
+    assert result["status"] == "logged"
+    assert result["rules"]["level"] == "red" and result["rules"]["rule_id"] == "R-01"
+
+
+def test_answer_verdict() -> None:
+    assert tools._answer_verdict("nahi ji") == "no"
+    assert tools._answer_verdict("नहीं, शाम वाली") == "no"
+    assert tools._answer_verdict("haan ji, aur kuch nahi") == "yes"
+    assert tools._answer_verdict("जी हाँ") == "yes"
+    assert tools._answer_verdict("Ji.") == "yes"
+    assert tools._answer_verdict("Ji, suniye, kya koi ghar par aa sakta hai?") == "unclear"
+
+
+async def test_unclear_answer_keeps_entry_staged_until_a_clear_yes(ctx) -> None:
+    log = speech_log(ctx)
+    mood = {"mood_word": "theek", "score": 3}
+    await tools.dispatch(ctx, "log_mood", mood)
+    log.extend([("agent", "Mann theek hai, sahi hai?"), ("user", "Ji, suniye, koi aa sakta hai?")])
+    assert (await tools.dispatch(ctx, "log_mood", mood))["status"] == "not_logged"
+    log.extend([("agent", "Main puchh leti hoon. Mann theek hai, sahi hai?"), ("user", "haan")])
+    assert (await tools.dispatch(ctx, "log_mood", mood))["status"] == "logged"
+
+
 async def test_correction_keeps_only_the_evening_dose(ctx) -> None:
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_dose",
         {"medicine": "Metformin", "taken": True, "time": "morning", "elder_confirmed": True},
     )
     undo = await tools.dispatch(ctx, "undo_last_action", {})
     assert undo["status"] == "undone" and undo["medicine"] == "Metformin"
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_dose",
         {"medicine": "BP ki goli", "taken": True, "time": "evening", "elder_confirmed": True},
@@ -71,12 +149,12 @@ async def test_correction_keeps_only_the_evening_dose(ctx) -> None:
 
 
 async def test_bp_dose_plus_dizziness_raises_red_alert_from_rules(ctx) -> None:
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_dose",
         {"medicine": "Amlodipine", "taken": True, "time": "evening", "elder_confirmed": True},
     )
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_symptom",
         {
@@ -119,11 +197,11 @@ async def test_request_visit_is_pending_approval(ctx) -> None:
 
 
 async def test_bad_arguments_are_returned_not_raised(ctx) -> None:
-    result = await tools.dispatch(
+    result = await confirmed(
         ctx, "log_mood", {"mood_word": "udaas", "score": 9, "elder_confirmed": True}
     )
     assert result["status"] == "error"
-    missing = await tools.dispatch(ctx, "log_symptom", {"symptom": "x"})
+    missing = await confirmed(ctx, "log_symptom", {"symptom": "x"})
     assert missing["status"] == "error"
     unknown = await tools.dispatch(ctx, "book_doctor", {})
     assert unknown["status"] == "error"
@@ -158,12 +236,12 @@ async def test_alert_and_visit_sync_to_freshdesk(ctx) -> None:
         return httpx.Response(200, json={})
 
     ctx.freshdesk = FreshdeskClient("demo", "key", transport=httpx.MockTransport(handler))
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_dose",
         {"medicine": "Amlodipine", "taken": True, "time": "evening", "elder_confirmed": True},
     )
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_symptom",
         {
@@ -204,7 +282,7 @@ async def test_failed_ticket_marks_alert_sync_failed(ctx) -> None:
     ctx.freshdesk = FreshdeskClient(
         "demo", "key", transport=httpx.MockTransport(handler), backoff_s=0
     )
-    await tools.dispatch(
+    await confirmed(
         ctx,
         "log_symptom",
         {"symptom": "chest pain", "since": "now", "severity": "severe", "elder_confirmed": True},
@@ -213,3 +291,62 @@ async def test_failed_ticket_marks_alert_sync_failed(ctx) -> None:
     await background.drain()
     stored = await ctx.store.get_alert(alert["alert_id"])
     assert stored["rule_id"] == "R-01" and stored["sync_status"] == "sync_failed"
+
+
+async def test_calling_again_after_save_does_not_restage(ctx) -> None:
+    assert (await confirmed(ctx, "log_dose", DOSE))["status"] == "logged"
+    again = await tools.dispatch(ctx, "log_dose", DOSE)
+    assert again["status"] == "already_logged"
+    assert len(await active_entries(ctx)) == 1
+
+
+async def test_confirmed_entry_is_saved_even_if_the_model_skips_the_commit(ctx) -> None:
+    """Live run 5: the agent heard "haan" for Amlodipine but went straight to the next topic."""
+    log = speech_log(ctx)
+    await tools.dispatch(ctx, "log_dose", DOSE)
+    log.extend([("agent", "Amlodipine le li, sahi hai?"), ("user", "Haan ji, sahi hai.")])
+    symptom = {"symptom": "dizziness (chakkar)", "since": "afternoon", "severity": "mild"}
+    staged = await tools.dispatch(ctx, "log_symptom", symptom)  # no commit call for the dose
+    assert staged["status"] == "read_back_required"
+    assert [e["value"]["medicine"] for e in await active_entries(ctx)] == ["Amlodipine"]
+    audit = await ctx.store.list_audit(ctx.call_id)
+    assert any(a["tool"] == "server_settle" for a in audit)
+
+    log.extend([("agent", "Dopahar se halka chakkar, sahi hai?"), ("user", "haan")])
+    saved = await tools.dispatch(ctx, "log_symptom", symptom)
+    # the alert exists without the model calling raise_alert, and the reply says what to tell
+    assert saved["rules"]["rule_id"] == "R-07"
+    assert saved["alert"]["level"] == "red" and "callback_by" in saved["alert"]
+    alerts = await ctx.store.list_alerts(call_id=ctx.call_id)
+    assert [a["rule_id"] for a in alerts] == ["R-07"]
+    # a later raise_alert from the model reuses the same alert
+    again = await tools.dispatch(ctx, "raise_alert", {"level": "red", "reason": "dizzy"})
+    assert again["alert_id"] == alerts[0]["id"]
+
+
+async def test_end_of_call_settle_saves_a_confirmed_mood_and_drops_a_denied_dose(ctx) -> None:
+    log = speech_log(ctx)
+    await tools.dispatch(ctx, "log_dose", DOSE)
+    log.extend([("agent", "Amlodipine le li, sahi hai?"), ("user", "nahi, abhi nahi li")])
+    await tools.dispatch(ctx, "log_mood", {"mood_word": "udaas", "score": 2})
+    log.extend([("agent", "Mann udaas hai, sahi hai?"), ("user", "haan ji")])
+    saved = await tools.settle_staged(ctx)
+    assert [e["type"] for e in saved] == ["mood"]
+    assert [e["type"] for e in await active_entries(ctx)] == ["mood"]
+    alerts = await ctx.store.list_alerts(call_id=ctx.call_id)
+    assert [a["rule_id"] for a in alerts] == ["R-05"]  # low mood → amber, server-side
+
+
+async def test_latest_answer_counts_after_a_second_read_back(ctx) -> None:
+    """Live run 6: "nahi" to the first read-back, then "haan" to the repeated one."""
+    log = speech_log(ctx)
+    await tools.dispatch(ctx, "log_dose", DOSE)
+    log.extend(
+        [
+            ("agent", "Amlodipine le li. Sahi hai?"),
+            ("user", "Nahi ji, aur kuch nahi."),
+            ("agent", "Kya yeh baat sahi hai ki aapne Amlodipine le li?"),
+            ("user", "Haan ji, sahi hai."),
+        ]
+    )
+    assert (await tools.dispatch(ctx, "log_dose", DOSE))["status"] == "logged"

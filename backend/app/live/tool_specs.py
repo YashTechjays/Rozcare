@@ -4,13 +4,10 @@ from __future__ import annotations
 
 from google.genai import types
 
-_CONFIRMED = {
-    "type": "BOOLEAN",
-    "description": (
-        "True only if you read this entry back to the elder in one short sentence and they said "
-        "yes (haan / sahi hai). Never true on your own."
-    ),
-}
+_READ_BACK = (
+    " Two steps: the first call only stages the entry and returns read_back_required; read it "
+    "back, ask 'Sahi hai?', and after the elder says yes call again with the same values to save."
+)
 
 
 def _decl(name: str, description: str, properties: dict | None = None, required=()) -> dict:
@@ -32,7 +29,7 @@ DECLARATIONS: list[dict] = [
     ),
     _decl(
         "log_dose",
-        "Record whether the elder took one medicine. Only after read-back and a yes.",
+        "Record whether the elder took one medicine." + _READ_BACK,
         {
             "medicine": {"type": "STRING", "description": "Medicine name from the care plan"},
             "taken": {"type": "BOOLEAN", "description": "True if taken, false if missed"},
@@ -40,14 +37,13 @@ DECLARATIONS: list[dict] = [
                 "type": "STRING",
                 "description": "Which dose: morning, afternoon, evening or night",
             },
-            "elder_confirmed": _CONFIRMED,
         },
-        ["medicine", "taken", "time", "elder_confirmed"],
+        ["medicine", "taken", "time"],
     ),
     _decl(
         "log_symptom",
-        "Record a symptom the elder reports. Only after read-back and a yes. Then call "
-        "check_rules.",
+        "Record a symptom the elder reports." + _READ_BACK + " Once saved, the result includes "
+        "the rules check (level green / amber / red).",
         {
             "symptom": {
                 "type": "STRING",
@@ -56,22 +52,20 @@ DECLARATIONS: list[dict] = [
             },
             "since": {"type": "STRING", "description": "Since when, e.g. 'since afternoon'"},
             "severity": {"type": "STRING", "enum": ["mild", "moderate", "severe"]},
-            "elder_confirmed": _CONFIRMED,
         },
-        ["symptom", "since", "severity", "elder_confirmed"],
+        ["symptom", "since", "severity"],
     ),
     _decl(
         "log_mood",
-        "Record the elder's mood. Only after read-back and a yes.",
+        "Record the elder's mood, only from what they said." + _READ_BACK,
         {
             "mood_word": {"type": "STRING", "description": "The elder's own word for their mood"},
             "score": {
                 "type": "INTEGER",
                 "description": "1 = very low, 3 = okay, 5 = very good",
             },
-            "elder_confirmed": _CONFIRMED,
         },
-        ["mood_word", "score", "elder_confirmed"],
+        ["mood_word", "score"],
     ),
     _decl(
         "check_rules",
@@ -109,7 +103,8 @@ DECLARATIONS: list[dict] = [
     ),
     _decl(
         "end_call",
-        "End the call after your short spoken summary. Say goodbye after calling this.",
+        "End the call. Every call must end with this. Call it right after your short spoken "
+        "summary, or as soon as the elder says goodbye or has nothing more, then say goodbye.",
         {"summary": {"type": "STRING", "description": "2-3 sentence summary in English"}},
         ["summary"],
     ),
