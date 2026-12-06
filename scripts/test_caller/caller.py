@@ -153,6 +153,10 @@ class Elder:
         def has(words: list[str]) -> bool:
             return any(w in t for w in words)
 
+        # A health question ending in "sab theek?" is not a read-back: answer it with the symptom.
+        if has(SYMPTOM) and "?" in t and "symptom" not in self.done and not has(MED):
+            self.done.add("symptom")
+            return "symptom"
         if has(CONFIRM):
             return "confirm"
         if has(VISIT) and "?" in t and "visit_offer" not in self.done:

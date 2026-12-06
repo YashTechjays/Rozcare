@@ -227,9 +227,11 @@ self-correction.
 **Totals: full story 28/40 (70%), R-07 + Case 32/40 (80%).** Barge-in is only tested once the
 symptom is logged, so its count per row can be below 5. In a quiet room every barge-in stopped
 within 0.55 s (17/17); under TV only 2 of 15 did, the rest took 0.66–1.7 s. Of the 8 calls without
-R-07, 7 never reached the dizziness: the agent did not ask about symptoms in a way the scripted
-elder answers (it folded the question into the meal question, or closed the call). That is the
-main open issue; the fix is a server check that refuses to end the call before symptoms are asked.
+R-07: in 4 the agent did ask ("tabiyat kaisi hai, sab theek?") but the scripted elder took the
+trailing "theek?" for a read-back and said yes, a test-harness fault (fixed in `caller.py` after
+this run); in 3 the agent never asked about symptoms (it closed the call, or folded the question
+into the meal question), a real agent gap; in 1 the dizziness was said but not saved. The fix for
+the agent gap is a server check that refuses to end the call before symptoms are asked.
 
 **First-word latency** is measured at the caller, from the end of the elder's line to the first
 agent audio it hears. Turns that save an entry take longer, because each function call is a model
