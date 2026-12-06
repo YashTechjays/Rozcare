@@ -1,7 +1,6 @@
 import {
   Activity,
-  AudioLines,
-  Check,
+    Check,
   ExternalLink,
   FaceSlightlySmiling,
   House,
@@ -18,7 +17,7 @@ import { useEffect, useRef } from 'react'
 import type { CallDetail, TimelineItem } from '../lib/api.ts'
 import { syncLabel, timeOf } from '../lib/format.ts'
 import { BrandMark } from './AppShell.tsx'
-import { Avatar, Button, CardHeader, Empty, LiveDot, Pill } from './ui.tsx'
+import { Avatar, Button, CardHeader, Empty, Equalizer, LiveDot, Panel, Pill } from './ui.tsx'
 
 type Props = {
   detail: CallDetail | null
@@ -38,20 +37,24 @@ export default function Timeline({ detail, onVisit }: Props) {
   }, [count, live])
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card">
+    <Panel className="flex-1">
       {detail ? (
         <TimelineHeader detail={detail} />
       ) : (
-        <CardHeader title="Call timeline" icon={MessagesSquare} />
+        <CardHeader title="Call timeline" subtitle="Transcript and actions, live" icon={MessagesSquare} />
       )}
-      <div ref={scroller} className="scroll-quiet min-h-0 flex-1 overflow-y-auto bg-white px-5 py-5">
+      <div
+        ref={scroller}
+        className="scroll-quiet min-h-0 flex-1 overflow-y-auto bg-[linear-gradient(to_bottom,white,rgb(244_246_249/0.6))] px-5 py-6"
+      >
         {!detail ? (
           <Empty icon={MessagesSquare} title="No call selected">
             Pick a call on the left, or start a web call for an elder to watch it here live.
           </Empty>
         ) : (
           <>
-            <ol className="space-y-3">
+            <DayDivider at={detail.call.started_at} />
+            <ol className="space-y-3.5">
               {detail.timeline.map((item, i) => (
                 <li key={`${item.kind}-${item.at}-${i}`} className="animate-rise">
                   {item.kind === 'turn' ? (
@@ -63,30 +66,50 @@ export default function Timeline({ detail, onVisit }: Props) {
               ))}
             </ol>
             {live && (
-              <div className="mt-4 flex items-center gap-2 text-[12px] text-primary-deep">
-                <AudioLines className="size-4 animate-pulse" aria-hidden /> Listening…
+              <div className="mt-4 flex items-end gap-2.5">
+                <span className="scale-90">
+                  <BrandMark size="sm" />
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-2xl rounded-bl-md bg-white px-4 py-3 shadow-card ring-1 ring-black/[0.05]">
+                  {[0, 0.16, 0.32].map((d) => (
+                    <span key={d} className="size-1.5 animate-dots rounded-full bg-primary" style={{ animationDelay: `${d}s` }} />
+                  ))}
+                  <span className="sr-only">Call in progress</span>
+                </span>
               </div>
             )}
             {detail.call.summary && (
-              <div className="mt-6 rounded-xl border border-primary/15 bg-accent p-4">
-                <div className="flex items-center gap-1.5 text-sm font-semibold text-primary">
-                  <Sparkles className="size-4" aria-hidden /> Call summary
+              <div className="relative mt-7 overflow-hidden rounded-2xl bg-linear-to-br from-accent via-white to-white p-5 ring-1 ring-primary/15">
+                <span className="absolute -top-10 -right-10 size-32 rounded-full bg-cyan/15 blur-2xl" aria-hidden />
+                <div className="relative flex items-center gap-2 text-[11px] font-semibold tracking-[0.12em] text-primary uppercase">
+                  <Sparkles className="size-3.5" aria-hidden /> Call summary · Gemini Flash
                 </div>
-                <p className="mt-1.5 text-sm leading-relaxed text-ink/80">{detail.call.summary}</p>
+                <p className="relative mt-2 text-[14px] leading-relaxed text-ink-soft">{detail.call.summary}</p>
               </div>
             )}
           </>
         )}
       </div>
-    </section>
+    </Panel>
+  )
+}
+
+function DayDivider({ at }: { at: string }) {
+  const label = new Date(at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+  return (
+    <div className="mb-5 flex items-center gap-3 text-[11px] font-medium text-faint" aria-hidden>
+      <span className="h-px flex-1 bg-line" />
+      {label} · call started {timeOf(at)}
+      <span className="h-px flex-1 bg-line" />
+    </div>
   )
 }
 
 function TimelineHeader({ detail }: { detail: CallDetail }) {
   const { call, elder, live } = detail
   return (
-    <header className="flex min-h-14 items-center gap-3 border-b border-line px-5 py-3">
-      <Avatar name={elder.name} />
+    <header className="flex min-h-15 items-center gap-3 border-b border-line/80 px-5 py-3">
+      <Avatar name={elder.name} ring={live ? 'ring-teal' : undefined} />
       <div className="min-w-0 flex-1 leading-tight">
         <div className="truncate text-[15px] font-semibold text-ink">{elder.name}</div>
         <div className="text-xs text-muted">
@@ -94,8 +117,9 @@ function TimelineHeader({ detail }: { detail: CallDetail }) {
         </div>
       </div>
       {live ? (
-        <span className="inline-flex items-center gap-2 rounded-full border border-teal/30 bg-teal/10 px-3 py-1 text-xs font-semibold text-teal-ink">
+        <span className="inline-flex items-center gap-2 rounded-full bg-teal/10 px-3 py-1 text-xs font-semibold text-teal-ink ring-1 ring-teal/25 ring-inset">
           <LiveDot /> Live call
+          <Equalizer className="h-3 text-teal" bars={4} />
         </span>
       ) : (
         <Pill tone={call.status === 'completed' ? 'teal' : 'neutral'} icon={call.status === 'completed' ? Check : undefined}>
@@ -111,20 +135,18 @@ function Turn({ item, elderName }: { item: TimelineItem; elderName: string }) {
   return (
     <div className={`flex items-end gap-2.5 ${agent ? '' : 'flex-row-reverse'}`}>
       {agent ? (
-        <span className="scale-90">
-          <BrandMark />
-        </span>
+        <BrandMark size="sm" />
       ) : (
         <Avatar name={elderName} size="sm" />
       )}
       <div
-        className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-[14px] leading-snug ${
+        className={`max-w-[76%] rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed ${
           agent
-            ? 'rounded-bl-md bg-subtle text-ink'
-            : 'rounded-br-md bg-primary text-white'
+            ? 'rounded-bl-md bg-white text-ink shadow-card ring-1 ring-black/[0.05]'
+            : 'rounded-br-md bg-linear-to-br from-primary to-primary-deep text-white shadow-[0_8px_20px_-10px_rgb(15_106_140/0.7)]'
         }`}
       >
-        <div className={`mb-0.5 text-[11px] font-medium ${agent ? 'text-primary' : 'text-white/75'}`}>
+        <div className={`mb-0.5 text-[11px] font-semibold ${agent ? 'text-primary' : 'text-white/70'}`}>
           {agent ? 'RozCare' : elderName.split(' ')[0]} · {timeOf(item.at)}
         </div>
         {item.text}
@@ -157,17 +179,17 @@ function Action({ item, onVisit }: { item: TimelineItem; onVisit: Props['onVisit
   const body = rest.join(': ')
   return (
     <div
-      className={`mx-auto flex max-w-[92%] gap-3 rounded-xl px-3.5 py-3 ${
+      className={`mx-auto flex max-w-[88%] gap-3 rounded-2xl px-4 py-3 ${
         alert
           ? item.level === 'red'
             ? 'bg-critical/[0.05] ring-1 ring-critical/25 ring-inset'
             : 'bg-amber/[0.07] ring-1 ring-amber/30 ring-inset'
           : pendingVisit
             ? 'bg-amber/[0.06] ring-1 ring-amber/35 ring-inset'
-            : 'bg-white ring-1 ring-line ring-inset'
+            : 'bg-white/80 ring-1 ring-black/[0.06] ring-inset backdrop-blur'
       }`}
     >
-      <span className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full ${tint}`}>
+      <span className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg ${tint}`}>
         <Icon className="size-3.5" strokeWidth={2.4} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">

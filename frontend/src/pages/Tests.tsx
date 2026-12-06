@@ -1,7 +1,7 @@
-import { Check, ExternalLink, Hourglass, Languages, Ticket, Volume2, X } from 'lucide-react'
+import { Check, CircleX, ClipboardCheck, ExternalLink, Gauge, Hourglass, Languages, Ticket, Timer, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import AppShell from '../components/AppShell.tsx'
-import { MetricCard, PageHeader, Pill } from '../components/ui.tsx'
+import { CardHeader, ErrorBanner, Hero, KpiCard, Pill } from '../components/ui.tsx'
 import { timeOf } from '../lib/format.ts'
 import { getCalls, getConfig, getTests, saveTest, type AppConfig, type CallListItem, type TestCase } from '../lib/api.ts'
 
@@ -67,34 +67,50 @@ export default function Tests() {
   return (
     <AppShell config={config}>
       <div className="space-y-6">
-        {error && (
-          <p className="rounded-xl border border-amber/40 bg-suggestion px-4 py-2.5 text-sm text-amber-ink" role="alert">
-            {error}
-          </p>
-        )}
-        <PageHeader
-          title="Scripted test calls"
-          subtitle="2 languages × 2 conditions (quiet, TV noise) × 3 scenarios. Run each call from its call page, link it here and mark the checks."
-        />
+        {error && <ErrorBanner>{error}</ErrorBanner>}
+        <Hero eyebrow="Measurement · the judges' checklist" title="Scripted test calls">
+          2 languages × 2 conditions (quiet, TV noise) × 3 scenarios. Run each call from its call page, link it here
+          and mark the checks.
+        </Hero>
 
-        <section>
-          <h2 className="mb-4 text-lg font-semibold text-ink">Results so far</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <MetricCard label="Passed" emoji="✅" value={`${passed}/${tests.length}`} note="all checks marked pass" />
-            <MetricCard label="Failed" emoji="❌" value={failed} note="any check marked fail" focus={failed > 0} />
-            <MetricCard label="Median TTFA" emoji="⚡" value={fmt(percentileOf(medians, 50))} note="median of the linked calls" />
-            <MetricCard
-              label="Worst p90"
-              emoji="⏱️"
-              value={fmt(p90s.length ? Math.max(...p90s) : null)}
-              note="slowest linked call, 9 in 10 replies"
-            />
-          </div>
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Results so far">
+          <KpiCard
+            label="Passed"
+            icon={Check}
+            tone="teal"
+            value={
+              <>
+                {passed}
+                <span className="text-xl text-faint">/{tests.length}</span>
+              </>
+            }
+            note="all checks marked pass"
+            visual={
+              <div className="flex gap-1" role="img" aria-label={`${passed} passed, ${failed} failed`}>
+                {verdicts.map((v, i) => (
+                  <span
+                    key={i}
+                    className={`h-1.5 flex-1 rounded-full ${v === 'pass' ? 'bg-teal' : v === 'fail' ? 'bg-amber' : 'bg-subtle'}`}
+                  />
+                ))}
+              </div>
+            }
+          />
+          <KpiCard label="Failed" icon={CircleX} tone={failed ? 'amber' : 'neutral'} value={failed} note="any check marked fail" focus={failed > 0} />
+          <KpiCard label="Median TTFA" icon={Gauge} value={fmt(percentileOf(medians, 50))} note="median of the linked calls" />
+          <KpiCard
+            label="Worst p90"
+            icon={Timer}
+            value={fmt(p90s.length ? Math.max(...p90s) : null)}
+            note="slowest linked call, 9 in 10 replies"
+          />
         </section>
 
-        <div className="overflow-x-auto rounded-xl border border-line bg-white shadow-card">
+        <div className="overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-card">
+          <CardHeader title="Test matrix" subtitle="Link a call, then mark each check" icon={ClipboardCheck} action={<Pill>{tests.length} calls</Pill>} />
+          <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-line text-sm font-medium text-muted">
+            <thead className="bg-subtle/50 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
               <tr>
                 <th className="px-4 py-3">Test</th>
                 <th className="px-4 py-3">Elder says</th>
@@ -105,15 +121,15 @@ export default function Tests() {
                 <th className="px-4 py-3">Result</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody className="divide-y divide-line/70">
               {tests.map((t, i) => {
                 const v = verdicts[i]
                 const elderCalls = calls.filter((c) => c.elder_id === t.elder_id)
                 return (
-                  <tr key={t.id} className="align-top transition hover:bg-subtle/60">
+                  <tr key={t.id} className="align-top transition hover:bg-subtle/40">
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-2">
-                        <span className="rounded-xl bg-ink px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{t.id}</span>
+                        <span className="rounded-md bg-night px-1.5 py-0.5 font-mono text-[11px] font-semibold text-cyan">{t.id}</span>
                         <span className="font-semibold text-ink">{t.title}</span>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -126,7 +142,7 @@ export default function Tests() {
                         href={`/call/${t.elder_id}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-2 inline-flex items-center gap-1 text-[12px] font-semibold text-primary-deep hover:underline"
+                        className="mt-2 inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline"
                       >
                         Open call page <ExternalLink className="size-3" aria-hidden />
                       </a>
@@ -139,7 +155,7 @@ export default function Tests() {
                     </td>
                     <td className="px-4 py-4">
                       <select
-                        className="h-8 max-w-48 rounded-md border border-line bg-white px-2 text-[12px] text-ink focus:outline-2 focus:outline-primary"
+                        className="h-8 max-w-48 rounded-full border border-line bg-white px-3 text-[12px] text-ink shadow-card focus:outline-2 focus:outline-primary"
                         value={t.run?.call_id ?? ''}
                         onChange={(e) => void update(t, { call_id: e.target.value || null })}
                       >
@@ -197,6 +213,7 @@ export default function Tests() {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </AppShell>

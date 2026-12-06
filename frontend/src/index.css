@@ -2,44 +2,51 @@
 @import '@fontsource-variable/noto-sans-devanagari';
 @import 'tailwindcss';
 
-/* Clinical palette: near-white page, white rounded cards, a deep blue-teal primary, warm yellow
-   for the one suggestion that needs attention, and standard status colours. */
+/* RozCare design tokens: a deep night sidebar and hero, a cool light workspace, one blue-teal
+   brand ramp, amber for the single thing that needs attention, standard status colours. */
 @theme {
   --font-sans:
     'Inter Variable', 'Noto Sans Devanagari Variable', ui-sans-serif, system-ui, -apple-system,
     'Segoe UI', sans-serif;
 
   --color-ground: #ffffff;
-  --color-primary: #155e80;
-  --color-primary-deep: #0e4058;
-  --color-accent: #e8f4fa; /* pale primary: hover and active backgrounds */
-  --color-ink: #14171f;
-  --color-night: #111827;
+  --color-primary: #0f6a8c;
+  --color-primary-deep: #0b4d68;
+  --color-cyan: #22c3dd;
+  --color-accent: #eaf6fb;
+  --color-ink: #0b1220;
+  --color-ink-soft: #344054;
+  --color-muted: #667085;
+  --color-faint: #98a2b3;
+  --color-night: #071420;
+  --color-night-2: #0d2131;
   --color-amber: #f59e0b;
   --color-amber-ink: #b45309;
-  --color-suggestion: #fef3c7;
-  --color-teal: #10b981;
-  --color-teal-ink: #047857;
-  --color-critical: #ef4444;
-  --color-critical-ink: #b91c1c;
-  --color-coral: #ff8a52;
-  --color-canvas: #fafafa;
-  --color-subtle: #f3f4f6;
-  --color-line: #e5e7eb;
-  --color-muted: #6b7280;
+  --color-suggestion: #fffaeb;
+  --color-teal: #12b76a;
+  --color-teal-ink: #027a48;
+  --color-critical: #f04438;
+  --color-critical-ink: #b42318;
+  --color-coral: #f97066;
+  --color-canvas: #f4f6f9;
+  --color-subtle: #f2f4f7;
+  --color-line: #e6e9ef;
 
-  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08);
-  --shadow-lift: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --shadow-soft: 0 2px 15px -3px rgb(0 0 0 / 0.07), 0 10px 20px -2px rgb(0 0 0 / 0.04);
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-lift: 0 16px 32px -12px rgb(16 24 40 / 0.18), 0 4px 8px -4px rgb(16 24 40 / 0.06);
+  --shadow-glow: 0 10px 30px -8px rgb(15 106 140 / 0.45);
 
   --animate-ripple: ripple 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
   --animate-breathe: breathe 3.2s ease-in-out infinite;
-  --animate-rise: rise 0.35s ease-out both;
+  --animate-rise: rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-eq: eq 1.1s ease-in-out infinite;
+  --animate-drift: drift 18s ease-in-out infinite alternate;
+  --animate-dots: dots 1.4s ease-in-out infinite both;
 
   @keyframes ripple {
     0% {
       transform: scale(1);
-      opacity: 0.45;
+      opacity: 0.5;
     }
     100% {
       transform: scale(1.9);
@@ -52,16 +59,45 @@
       transform: scale(1);
     }
     50% {
-      transform: scale(1.04);
+      transform: scale(1.05);
     }
   }
   @keyframes rise {
     from {
-      transform: translateY(6px);
+      transform: translateY(8px);
       opacity: 0;
     }
     to {
       transform: translateY(0);
+      opacity: 1;
+    }
+  }
+  @keyframes eq {
+    0%,
+    100% {
+      transform: scaleY(0.3);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+  @keyframes drift {
+    0% {
+      transform: translate3d(-6%, -4%, 0) scale(1);
+    }
+    100% {
+      transform: translate3d(8%, 6%, 0) scale(1.15);
+    }
+  }
+  @keyframes dots {
+    0%,
+    80%,
+    100% {
+      transform: scale(0.6);
+      opacity: 0.4;
+    }
+    40% {
+      transform: scale(1);
       opacity: 1;
     }
   }
@@ -81,7 +117,24 @@ body {
 /* thin, quiet scrollbars inside panels */
 .scroll-quiet {
   scrollbar-width: thin;
-  scrollbar-color: rgb(20 23 31 / 0.15) transparent;
+  scrollbar-color: rgb(16 24 40 / 0.14) transparent;
+}
+
+/* the hero and the call page: soft colour fields over night */
+.mesh-night {
+  background:
+    radial-gradient(60% 90% at 85% 10%, rgb(34 195 221 / 0.28), transparent 60%),
+    radial-gradient(50% 80% at 10% 100%, rgb(18 183 106 / 0.16), transparent 60%),
+    radial-gradient(70% 70% at 40% -20%, rgb(15 106 140 / 0.55), transparent 70%), var(--color-night);
+}
+
+/* hairline highlight on dark glass */
+.glass-dark {
+  background: rgb(255 255 255 / 0.06);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 0 0 1px rgb(255 255 255 / 0.08);
+  backdrop-filter: blur(16px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -90,5 +143,6 @@ body {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

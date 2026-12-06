@@ -17,7 +17,8 @@ export default function AlertQueue({ alerts, onVisit, onAlert, onRetry, onSelect
     <Card
       title="Needs attention"
       icon={TriangleExclamationPoint}
-      iconTone="text-coral"
+      iconTone={open.length ? 'amber' : 'teal'}
+      subtitle="Alerts and visits from today's calls"
       action={open.length > 0 && <Pill tone="amber">{open.length} open</Pill>}
       flush
     >
@@ -42,12 +43,19 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
   const pending = a.visits?.find((v) => v.state === 'pending_approval')
   return (
     <article
-      className={`animate-rise overflow-hidden rounded-xl ring-1 ring-inset ${
-        red ? 'bg-critical/[0.035] ring-critical/20' : 'bg-amber/[0.05] ring-amber/25'
+      className={`relative animate-rise overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-inset ${
+        red ? 'ring-critical/20' : 'ring-amber/25'
       }`}
     >
-      <div className={`h-0.5 ${red ? 'bg-critical' : 'bg-amber'}`} />
-      <button type="button" onClick={() => onSelectCall(a.call_id)} className="block w-full p-4 pb-3 text-left">
+      <span
+        className={`absolute inset-y-0 left-0 w-1 bg-linear-to-b ${red ? 'from-critical to-coral' : 'from-amber to-orange-300'}`}
+        aria-hidden
+      />
+      <span
+        className={`pointer-events-none absolute inset-x-0 top-0 h-20 bg-linear-to-b ${red ? 'from-critical/[0.06]' : 'from-amber/[0.08]'} to-transparent`}
+        aria-hidden
+      />
+      <button type="button" onClick={() => onSelectCall(a.call_id)} className="relative block w-full p-4 pb-3 text-left">
         <div className="flex items-start gap-3">
           <Avatar name={a.elder_name ?? 'Elder'} />
           <div className="min-w-0 flex-1">
@@ -66,14 +74,14 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
         </div>
       </button>
 
-      <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+      <div className="relative flex flex-wrap items-center gap-2 px-4 pb-3">
         <Pill tone={sync.tone}>{sync.text}</Pill>
         {a.ticket_url && (
           <a
             href={a.ticket_url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary-deep hover:underline"
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline"
           >
             Ticket #{a.freshdesk_ticket_id} <ExternalLink className="size-3" aria-hidden />
           </a>
@@ -86,7 +94,7 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
       </div>
 
       {pending && (
-        <div className="mx-4 mb-3 rounded-lg bg-white p-3 ring-1 ring-amber/40 ring-inset">
+        <div className="relative mx-4 mb-3 rounded-xl bg-suggestion/70 p-3 ring-1 ring-amber/30 ring-inset">
           <div className="flex items-center gap-2 text-[13px]">
             <House className="size-4 text-amber-ink" aria-hidden />
             <span className="font-semibold capitalize text-ink">{pending.kind}</span>
@@ -105,7 +113,7 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
       )}
 
       {a.state === 'open' && (
-        <div className="flex items-center gap-1 border-t border-ink/[0.06] px-2 py-1.5">
+        <div className="relative flex items-center gap-1 border-t border-line/80 bg-subtle/40 px-2 py-1.5">
           <Button size="sm" tone="ghost" icon={Check} onClick={() => onAlert(a.id, 'approve')}>
             Acknowledge
           </Button>

@@ -1,7 +1,8 @@
-import { AudioLines, Check, Loader2, Mic, MicOff, Phone, PhoneOff, WifiOff } from 'lucide-react'
+import { Check, Loader2, Mic, MicOff, Phone, PhoneOff, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { BrandMark } from '../components/AppShell.tsx'
 import { useParams } from 'react-router'
+import { BrandMark } from '../components/AppShell.tsx'
+import { Equalizer, LiveDot } from '../components/ui.tsx'
 import { AudioEngine } from '../lib/audio.ts'
 import { createCallLog, type CallLog } from '../lib/calllog.ts'
 import {
@@ -283,26 +284,36 @@ export default function Call() {
   const badge = callBadge(status, agentSpeaking, muted, t)
 
   return (
-    <div className="flex min-h-dvh flex-col bg-linear-to-br from-gray-900 via-gray-800 to-gray-900 text-white">
+    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-night text-white">
+      {/* aurora: slow colour fields behind everything, brighter while RozCare speaks */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden>
+        <div
+          className={`absolute -top-[20vmax] -left-[15vmax] size-[60vmax] animate-drift rounded-full bg-cyan/25 blur-[100px] transition-opacity duration-700 ${agentSpeaking ? 'opacity-100' : 'opacity-60'}`}
+        />
+        <div className="absolute -right-[20vmax] -bottom-[25vmax] size-[65vmax] animate-drift rounded-full bg-primary/50 blur-[110px] [animation-delay:-9s] [animation-direction:alternate-reverse]" />
+        <div
+          className={`absolute top-1/3 left-1/2 size-[35vmax] -translate-x-1/2 rounded-full bg-teal/15 blur-[90px] transition-opacity duration-700 ${inCall ? 'opacity-100' : 'opacity-0'}`}
+        />
+        <div className="absolute inset-0 [background-image:radial-gradient(rgb(255_255_255/0.07)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
+      </div>
+
       {/* top bar: who is calling, what the call is doing, language */}
-      <header className="bg-linear-to-b from-black/50 to-transparent px-4 pt-4 pb-6">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+      <header className="relative px-4 pt-4">
+        <div className="glass-dark mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-full py-1.5 pr-1.5 pl-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandMark size="sm" />
+            <span className="hidden text-sm font-semibold tracking-tight sm:inline">
+              Roz<span className="text-cyan">Care</span>
+            </span>
             <span
-              className={`size-2 shrink-0 rounded-full ${inCall ? 'animate-pulse bg-green-500' : 'bg-gray-500'}`}
-              aria-hidden
-            />
-            <BrandMark />
-            <span className="truncate text-sm font-medium">RozCare</span>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.tone}`}
+              className={`inline-flex min-w-0 items-center gap-1.5 truncate rounded-full px-2.5 py-1 text-xs font-semibold ${badge.tone}`}
               aria-live="polite"
             >
               {badge.icon}
-              {badge.label}
+              <span className="truncate">{badge.label}</span>
             </span>
           </div>
-          <div className="flex shrink-0 rounded-full bg-white/10 p-1" role="group" aria-label="Language">
+          <div className="flex shrink-0 rounded-full bg-black/25 p-1" role="group" aria-label="Language">
             {(['hi', 'en'] as const).map((code) => (
               <button
                 key={code}
@@ -311,7 +322,7 @@ export default function Call() {
                 onClick={() => setLang(code)}
                 aria-pressed={lang === code}
                 className={`h-8 rounded-full px-3.5 text-sm font-semibold transition ${
-                  lang === code ? 'bg-white text-gray-900 shadow' : 'text-white/70 hover:text-white'
+                  lang === code ? 'bg-white text-night shadow' : 'text-white/60 hover:text-white'
                 } disabled:opacity-60`}
               >
                 {code === 'hi' ? 'हिंदी' : 'English'}
@@ -322,15 +333,15 @@ export default function Call() {
       </header>
 
       {/* centre: greeting and the one big control */}
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-5 pt-4 pb-6 text-center">
-        <p className={`font-medium text-white/50 ${lang === 'en' ? 'text-xs tracking-[0.14em] uppercase' : 'text-[15px]'}`}>
+      <main className="relative mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-5 pt-10 pb-6 text-center">
+        <p className={`font-medium text-cyan/90 ${lang === 'en' ? 'text-xs tracking-[0.16em] uppercase' : 'text-[15px]'}`}>
           {t.checkin}
         </p>
-        <h1 className="mt-2 text-[34px] leading-tight font-semibold tracking-tight">
+        <h1 className="mt-2 text-[38px] leading-tight font-semibold tracking-[-0.025em]">
           {t.hello}
           {firstName ? `, ${firstName} ji` : ''}
         </h1>
-        {elder && <p className="mt-1 text-[15px] text-white/50">{elder.city}</p>}
+        {elder && <p className="mt-1 text-[15px] text-white/45">{elder.city}</p>}
 
         <div className="flex flex-col items-center py-10">
           {!inCall ? (
@@ -338,75 +349,78 @@ export default function Call() {
               <button
                 type="button"
                 onClick={() => void startCall()}
-                className="group relative flex size-44 items-center justify-center rounded-full focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white/40"
+                className="group relative flex size-48 items-center justify-center rounded-full focus-visible:outline-4 focus-visible:outline-offset-8 focus-visible:outline-white/40"
                 aria-label={t.call}
               >
-                <span className="absolute inset-0 animate-ripple rounded-full bg-sky-500/40" aria-hidden />
-                <span className="absolute inset-0 animate-ripple rounded-full bg-sky-500/30 [animation-delay:1.3s]" aria-hidden />
-                <span className="relative flex size-44 items-center justify-center rounded-full bg-linear-to-br from-sky-500 to-primary shadow-2xl shadow-sky-900/60 transition group-active:scale-95">
-                  <Phone className="size-16" strokeWidth={1.8} aria-hidden />
-                </span>
+                <span className="absolute inset-0 animate-ripple rounded-full bg-cyan/35" aria-hidden />
+                <span className="absolute inset-0 animate-ripple rounded-full bg-cyan/25 [animation-delay:1.3s]" aria-hidden />
+                <span className="absolute -inset-5 rounded-full border border-white/[0.07]" aria-hidden />
+                <Orb>
+                  <Phone className="relative size-16 drop-shadow" strokeWidth={1.8} aria-hidden />
+                </Orb>
               </button>
-              <p className="mt-7 text-[22px] font-semibold">{t.call}</p>
+              <p className="mt-9 text-[24px] font-semibold tracking-tight">{t.call}</p>
               <p className="mt-1 text-[15px] text-white/50">{status === 'ended' ? t.ended : t.tap}</p>
             </>
           ) : (
             <>
-              <div className="relative flex size-40 items-center justify-center" aria-live="polite">
+              <div className="relative flex size-56 items-center justify-center" aria-live="polite">
+                <span className="absolute inset-0 rounded-full border border-white/[0.06]" aria-hidden />
+                <span className="absolute inset-5 rounded-full border border-white/[0.09]" aria-hidden />
                 {agentSpeaking && (
                   <>
-                    <span className="absolute inset-0 animate-ripple rounded-full bg-sky-500/40" aria-hidden />
-                    <span className="absolute inset-0 animate-ripple rounded-full bg-sky-500/30 [animation-delay:0.9s]" aria-hidden />
+                    <span className="absolute inset-8 animate-ripple rounded-full bg-cyan/35" aria-hidden />
+                    <span className="absolute inset-8 animate-ripple rounded-full bg-cyan/25 [animation-delay:0.9s]" aria-hidden />
                   </>
                 )}
-                <span
-                  className={`relative flex size-40 items-center justify-center rounded-full transition-all duration-500 ${
-                    agentSpeaking
-                      ? 'animate-breathe bg-linear-to-br from-sky-500 to-primary shadow-2xl shadow-sky-900/60'
-                      : muted
-                        ? 'bg-yellow-500/90'
-                        : 'border border-white/15 bg-white/10'
-                  }`}
-                >
-                  {status === 'connecting' ? (
-                    <span className="size-10 animate-spin rounded-full border-4 border-white/25 border-t-white" aria-hidden />
-                  ) : agentSpeaking ? (
-                    <AudioLines className="size-14" strokeWidth={1.8} aria-hidden />
-                  ) : muted ? (
-                    <MicOff className="size-12 text-gray-900" strokeWidth={1.8} aria-hidden />
-                  ) : (
-                    <Mic className="size-12 text-white/90" strokeWidth={1.8} aria-hidden />
-                  )}
-                </span>
+                {status === 'live' && !agentSpeaking && !muted && (
+                  <span className="absolute inset-8 animate-breathe rounded-full bg-white/[0.06]" aria-hidden />
+                )}
+                {agentSpeaking ? (
+                  <Orb size="size-40" breathe>
+                    <Equalizer className="relative h-14 text-white" bars={7} thick />
+                  </Orb>
+                ) : (
+                  <span
+                    className={`relative flex size-40 items-center justify-center rounded-full transition-all duration-500 ${
+                      muted ? 'bg-linear-to-br from-amber-300 to-amber shadow-[0_20px_60px_-15px_rgb(245_158_11/0.7)]' : 'glass-dark'
+                    }`}
+                  >
+                    {status === 'connecting' ? (
+                      <span className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-cyan" aria-hidden />
+                    ) : muted ? (
+                      <MicOff className="size-12 text-night" strokeWidth={1.8} aria-hidden />
+                    ) : (
+                      <Mic className="size-12 text-white/90" strokeWidth={1.8} aria-hidden />
+                    )}
+                  </span>
+                )}
               </div>
-              <p className="mt-6 text-[20px] font-semibold">{orbLabel}</p>
+              <p className="mt-6 text-[21px] font-semibold tracking-tight">{orbLabel}</p>
             </>
           )}
 
           {toast && (
-            <p className="mt-5 inline-flex animate-rise items-center gap-2 rounded-full bg-green-600 px-5 py-2 text-[16px] font-semibold shadow-lg shadow-green-900/40">
+            <p className="mt-6 inline-flex animate-rise items-center gap-2 rounded-full bg-linear-to-b from-teal to-teal-ink px-5 py-2.5 text-[16px] font-semibold shadow-[0_12px_30px_-10px_rgb(18_183_106/0.8)]">
               <Check className="size-5" strokeWidth={3} aria-hidden /> {t[toast]}
             </p>
           )}
           {error && (
-            <div className="mt-5 max-w-md rounded-2xl border border-gray-700/50 bg-gray-800/95 p-5 text-left shadow-2xl">
-              <p className="text-[15px] font-semibold text-orange-300">{t.again}</p>
-              <p className="mt-1 text-sm leading-relaxed text-gray-300">{error}</p>
+            <div className="glass-dark mt-6 max-w-md rounded-3xl p-5 text-left">
+              <p className="text-[15px] font-semibold text-amber">{t.again}</p>
+              <p className="mt-1 text-sm leading-relaxed text-white/70">{error}</p>
             </div>
           )}
         </div>
 
         {captions.length > 0 && (
-          <section
-            aria-live="polite"
-            className="flex w-full flex-col gap-4 rounded-2xl bg-gray-900/50 p-6 text-left backdrop-blur-sm"
-          >
+          <section aria-live="polite" className="glass-dark flex w-full flex-col gap-4 rounded-3xl p-6 text-left">
             {captions.slice(-4).map((c, i, shown) => (
               <p
                 key={`${captions.length}-${i}`}
                 className={`text-[22px] leading-relaxed transition-opacity ${
-                  c.speaker === 'agent' ? 'text-white' : 'text-sky-200'
-                } ${i < shown.length - 2 ? 'opacity-45' : ''}`}
+                  c.speaker === 'agent' ? 'text-white' : 'text-cyan'
+                } ${i < shown.length - 2 ? 'opacity-40' : ''}`}
               >
                 <span
                   className={`mb-0.5 block text-xs font-semibold text-white/40 ${c.speaker === 'agent' || lang === 'en' ? 'tracking-[0.12em] uppercase' : ''}`}
@@ -421,43 +435,61 @@ export default function Call() {
       </main>
 
       {/* bottom bar: controls and connection status */}
-      <footer className="border-t border-gray-800 bg-gray-900 px-6 pt-5 pb-4">
+      <footer className="relative px-6 pt-4 pb-5">
         {inCall && (
-          <div className="mb-4 flex items-start justify-center gap-10">
+          <div className="mb-5 flex items-start justify-center gap-12">
             <RoundButton
               label={muted ? t.unmute : t.mute}
               onClick={toggleMute}
               disabled={status !== 'live'}
-              className={muted ? 'bg-yellow-500 text-gray-900' : 'bg-gray-700 text-white hover:bg-gray-600'}
+              className={muted ? 'bg-amber text-night' : 'glass-dark text-white hover:bg-white/15'}
             >
               {muted ? <MicOff className="size-6" aria-hidden /> : <Mic className="size-6" aria-hidden />}
             </RoundButton>
-            <RoundButton label={t.end} onClick={endCall} disabled={status === 'ending'} className="bg-red-500 text-white hover:bg-red-600">
+            <RoundButton
+              label={t.end}
+              onClick={endCall}
+              disabled={status === 'ending'}
+              className="bg-linear-to-b from-critical to-critical-ink text-white shadow-[0_14px_30px_-10px_rgb(240_68_56/0.8)] hover:brightness-110"
+            >
               <PhoneOff className="size-6" aria-hidden />
             </RoundButton>
           </div>
         )}
-        <div className="text-center text-xs leading-relaxed text-gray-400 tabular-nums">
+        <div className="text-center text-xs leading-relaxed text-white/45 tabular-nums">
           <p>
-            {status === 'live' && <span className="text-green-400">● Connected to RozCare</span>}
-            {status === 'connecting' && <span className="text-yellow-400">● Connecting…</span>}
-            {status === 'ending' && <span className="text-yellow-400">● Ending the call…</span>}
-            {status === 'error' && <span className="text-red-400">● Disconnected</span>}
+            {status === 'live' && <span className="text-teal">● Connected to RozCare</span>}
+            {status === 'connecting' && <span className="text-amber">● Connecting…</span>}
+            {status === 'ending' && <span className="text-amber">● Ending the call…</span>}
+            {status === 'error' && <span className="text-coral">● Disconnected</span>}
             {(status === 'idle' || status === 'ended') && <span>RozCare is an AI assistant, not a doctor. In an emergency call 112.</span>}
           </p>
           {replyTimes.length > 0 && (
-            <p className="mt-1 text-gray-500">
+            <p className="mt-1 text-white/35">
               Time to first audio: last {lastLatency ? `${lastLatency.ttfa_ms} ms` : '–'} · median {medianMs ?? '–'} ms over{' '}
               {replyTimes.length} turn{replyTimes.length > 1 ? 's' : ''} · barge-ins {bargeIns}
               {summary && ` · p90 ${summary.ttfa_p90_ms ?? '–'} ms`}
             </p>
           )}
           {status !== 'idle' && status !== 'ended' && (
-            <p className="mt-1 text-gray-500">RozCare is an AI assistant, not a doctor. In an emergency call 112.</p>
+            <p className="mt-1 text-white/35">RozCare is an AI assistant, not a doctor. In an emergency call 112.</p>
           )}
         </div>
       </footer>
     </div>
+  )
+}
+
+/** The glossy brand sphere at the centre of the call screen. */
+function Orb({ children, size = 'size-48', breathe = false }: { children: ReactNode; size?: string; breathe?: boolean }) {
+  return (
+    <span
+      className={`relative flex ${size} items-center justify-center overflow-hidden rounded-full bg-linear-to-br from-cyan via-primary to-primary-deep shadow-[0_30px_80px_-20px_rgb(34_195_221/0.7)] transition group-active:scale-95 ${breathe ? 'animate-breathe' : ''}`}
+    >
+      <span className="absolute inset-x-10 top-3 h-2/5 rounded-full bg-linear-to-b from-white/25 to-transparent blur-[3px]" aria-hidden />
+      <span className="absolute inset-0 rounded-full ring-1 ring-white/25 ring-inset" aria-hidden />
+      {children}
+    </span>
   )
 }
 
@@ -468,22 +500,17 @@ function callBadge(
   t: (typeof LABELS)[Lang],
 ): { label: string; tone: string; icon: ReactNode } {
   if (status === 'connecting')
-    return {
-      label: t.connecting,
-      tone: 'border-blue-500/30 bg-blue-500/20 text-blue-300',
-      icon: <Loader2 className="size-3 animate-spin" aria-hidden />,
-    }
+    return { label: t.connecting, tone: 'bg-white/10 text-white/80', icon: <Loader2 className="size-3 animate-spin" aria-hidden /> }
   if (status === 'live' && muted)
-    return { label: t.unmute, tone: 'border-yellow-500/30 bg-yellow-500/20 text-yellow-300', icon: <MicOff className="size-3" aria-hidden /> }
+    return { label: t.unmute, tone: 'bg-amber/20 text-amber', icon: <MicOff className="size-3" aria-hidden /> }
   if (status === 'live' && speaking)
-    return { label: t.speaking, tone: 'border-purple-500/30 bg-purple-500/20 text-purple-300', icon: <AudioLines className="size-3" aria-hidden /> }
+    return { label: t.speaking, tone: 'bg-cyan/15 text-cyan', icon: <Equalizer className="h-3" bars={4} /> }
   if (status === 'live')
-    return { label: t.listening, tone: 'border-green-500/30 bg-green-500/20 text-green-300', icon: <Mic className="size-3" aria-hidden /> }
+    return { label: t.listening, tone: 'bg-teal/15 text-teal', icon: <LiveDot /> }
   if (status === 'error')
-    return { label: 'Error', tone: 'border-orange-500/30 bg-orange-500/20 text-orange-300', icon: <WifiOff className="size-3" aria-hidden /> }
-  if (status === 'ended' || status === 'ending')
-    return { label: t.ended, tone: 'border-gray-500/30 bg-gray-500/20 text-gray-300', icon: null }
-  return { label: t.ready, tone: 'border-gray-500/30 bg-gray-500/20 text-gray-300', icon: null }
+    return { label: 'Error', tone: 'bg-coral/15 text-coral', icon: <WifiOff className="size-3" aria-hidden /> }
+  if (status === 'ended' || status === 'ending') return { label: t.ended, tone: 'bg-white/10 text-white/70', icon: null }
+  return { label: t.ready, tone: 'bg-white/10 text-white/70', icon: null }
 }
 
 function RoundButton({
@@ -506,11 +533,11 @@ function RoundButton({
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
-        className={`flex size-14 items-center justify-center rounded-full transition-colors active:scale-95 disabled:opacity-40 ${className}`}
+        className={`flex size-16 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${className}`}
       >
         {children}
       </button>
-      <span className="text-sm font-medium text-gray-300">{label}</span>
+      <span className="text-sm font-medium text-white/70">{label}</span>
     </div>
   )
 }
