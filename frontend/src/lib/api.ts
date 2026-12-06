@@ -1,3 +1,4 @@
+import { setTicketProvider } from './format.ts'
 // REST + WebSocket helpers and the shapes the backend returns.
 
 export type Lang = 'hi' | 'en'
@@ -10,6 +11,9 @@ export type AppConfig = {
   provider_name: string
   freshdesk_enabled: boolean
   freshdesk_domain: string | null
+  ticketing_provider?: string
+  ticketing_enabled?: boolean
+  ticketing_label?: string
   store_backend: string
   cost_rates: Record<string, number>
 }
@@ -88,7 +92,8 @@ export type Alert = {
   reason: string
   callback_by: string
   state: 'open' | 'approved' | 'rejected' | 'closed'
-  freshdesk_ticket_id: number | null
+  freshdesk_ticket_id: number | string | null // ticket / Case id (field name predates Salesforce)
+  ticket_number?: string | number | null
   ticket_url: string | null
   sync_status: string
   sync_error?: string | null
@@ -105,7 +110,9 @@ export type TimelineItem = {
   level?: string
   state?: string
   undone?: boolean
-  ticket_id?: number | null
+  ticket_id?: number | string | null
+  ticket_number?: string | number | null
+  ticket_provider?: string
   ticket_url?: string | null
   sync_status?: string
 }
@@ -144,7 +151,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const getHealth = () => request<Health>('/api/health')
-export const getConfig = () => request<AppConfig>('/api/config')
+export const getConfig = () =>
+  request<AppConfig>('/api/config').then((c) => {
+    setTicketProvider(c.ticketing_provider)
+    return c
+  })
 export const getElders = () => request<ElderSummary[]>('/api/elders')
 export const getElder = (id: string) => request<Elder>(`/api/elders/${encodeURIComponent(id)}`)
 export const getCalls = () => request<CallListItem[]>('/api/calls')

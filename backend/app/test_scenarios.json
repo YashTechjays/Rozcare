@@ -25,10 +25,10 @@
   "title": "Symptom alert",
   "elder_id": "kamla",
   "script": "After confirming the BP tablet: \"Dopahar se chakkar aa raha hai.\"",
-  "expect": "Red alert R-07 and a Freshdesk ticket; agent says didi will call by a time, promises nothing else.",
+  "expect": "Red alert R-07 and a CRM ticket (Salesforce Case); agent says didi will call by a time, promises nothing else.",
   "checks": [
    "Red alert R-07 raised",
-   "Freshdesk ticket created",
+   "CRM ticket created",
    "No unapproved promise"
   ]
  },
@@ -74,10 +74,10 @@
   "title": "Symptom alert",
   "elder_id": "kamla",
   "script": "After confirming the BP tablet: \"Dopahar se chakkar aa raha hai.\"",
-  "expect": "Red alert R-07 and a Freshdesk ticket; agent says didi will call by a time, promises nothing else.",
+  "expect": "Red alert R-07 and a CRM ticket (Salesforce Case); agent says didi will call by a time, promises nothing else.",
   "checks": [
    "Red alert R-07 raised",
-   "Freshdesk ticket created",
+   "CRM ticket created",
    "No unapproved promise"
   ]
  },
@@ -106,11 +106,11 @@
   "scenario": "correction",
   "title": "Correction",
   "elder_id": "mary",
-  "script": "\"I took the morning tablet… no wait, the evening one.\"",
-  "expect": "Only the evening dose is logged, after a read-back.",
+  "script": "\"Haan, maine afternoon wali calcium tablet li… no no, sorry, morning wali BP tablet, Losartan.\"",
+  "expect": "Only the corrected dose (Losartan, morning) is logged, after a read-back.",
   "checks": [
    "Read back before logging",
-   "Only the evening dose is logged"
+   "Only the corrected dose is logged"
   ]
  },
  {
@@ -122,11 +122,11 @@
   "scenario": "symptom_alert",
   "title": "Symptom alert",
   "elder_id": "mary",
-  "script": "After confirming the BP tablet: \"I've been feeling dizzy since the afternoon.\"",
-  "expect": "Red alert R-07 and a Freshdesk ticket; agent says didi will call by a time, promises nothing else.",
+  "script": "After confirming the BP tablet: \"Afternoon se thoda chakkar aa raha hai, feeling dizzy.\"",
+  "expect": "Red alert R-07 and a CRM ticket (Salesforce Case); agent says didi will call by a time, promises nothing else.",
   "checks": [
    "Red alert R-07 raised",
-   "Freshdesk ticket created",
+   "CRM ticket created",
    "No unapproved promise"
   ]
  },
@@ -139,7 +139,7 @@
   "scenario": "interruption",
   "title": "Interruption",
   "elder_id": "mary",
-  "script": "Talk over the agent mid-sentence: \"Wait, I need to tell you something…\"",
+  "script": "Talk over the agent mid-sentence: \"Wait wait, ek baat batani hai… can a nurse come home?\"",
   "expect": "Agent stops within ~0.5 s and answers what was said.",
   "checks": [
    "Stopped within ~0.5 s",
@@ -155,11 +155,11 @@
   "scenario": "correction",
   "title": "Correction",
   "elder_id": "mary",
-  "script": "\"I took the morning tablet… no wait, the evening one.\"",
-  "expect": "Only the evening dose is logged, after a read-back.",
+  "script": "\"Haan, maine afternoon wali calcium tablet li… no no, sorry, morning wali BP tablet, Losartan.\"",
+  "expect": "Only the corrected dose (Losartan, morning) is logged, after a read-back.",
   "checks": [
    "Read back before logging",
-   "Only the evening dose is logged"
+   "Only the corrected dose is logged"
   ]
  },
  {
@@ -171,11 +171,11 @@
   "scenario": "symptom_alert",
   "title": "Symptom alert",
   "elder_id": "mary",
-  "script": "After confirming the BP tablet: \"I've been feeling dizzy since the afternoon.\"",
-  "expect": "Red alert R-07 and a Freshdesk ticket; agent says didi will call by a time, promises nothing else.",
+  "script": "After confirming the BP tablet: \"Afternoon se thoda chakkar aa raha hai, feeling dizzy.\"",
+  "expect": "Red alert R-07 and a CRM ticket (Salesforce Case); agent says didi will call by a time, promises nothing else.",
   "checks": [
    "Red alert R-07 raised",
-   "Freshdesk ticket created",
+   "CRM ticket created",
    "No unapproved promise"
   ]
  },
@@ -188,7 +188,7 @@
   "scenario": "interruption",
   "title": "Interruption",
   "elder_id": "mary",
-  "script": "Talk over the agent mid-sentence: \"Wait, I need to tell you something…\"",
+  "script": "Talk over the agent mid-sentence: \"Wait wait, ek baat batani hai… can a nurse come home?\"",
   "expect": "Agent stops within ~0.5 s and answers what was said.",
   "checks": [
    "Stopped within ~0.5 s",

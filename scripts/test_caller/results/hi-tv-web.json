@@ -1,0 +1,387 @@
+{
+ "label": "hi-tv-web",
+ "config": {
+  "elder": "kamla",
+  "lang": "hi",
+  "clips": "kamla_hi",
+  "noise": "tv",
+  "snr_db": 15.0,
+  "line": "web"
+ },
+ "client_ttfa": [
+  {
+   "clip": "dose",
+   "ms": 2136
+  },
+  {
+   "clip": "confirm",
+   "ms": 2987
+  },
+  {
+   "clip": "meals",
+   "ms": 1325
+  },
+  {
+   "clip": "symptom",
+   "ms": 7379
+  },
+  {
+   "clip": "nothing",
+   "ms": 3348
+  },
+  {
+   "clip": "mood",
+   "ms": 1999
+  },
+  {
+   "clip": "confirm",
+   "ms": 1782
+  }
+ ],
+ "server_latency": [
+  {
+   "type": "latency",
+   "turn": 1,
+   "ttfa_ms": 10077,
+   "source": "kickoff",
+   "rms_ms": null,
+   "vad_ms": null,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 2,
+   "ttfa_ms": 2711,
+   "source": "rms",
+   "rms_ms": 2711,
+   "vad_ms": 862,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 3,
+   "ttfa_ms": 3324,
+   "source": "rms",
+   "rms_ms": 3324,
+   "vad_ms": 786,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 4,
+   "ttfa_ms": 1584,
+   "source": "rms",
+   "rms_ms": 1584,
+   "vad_ms": 1,
+   "tool_calls": 0
+  },
+  {
+   "type": "latency",
+   "turn": 5,
+   "ttfa_ms": 7697,
+   "source": "rms",
+   "rms_ms": 7697,
+   "vad_ms": 24,
+   "tool_calls": 0
+  },
+  {
+   "type": "latency",
+   "turn": 6,
+   "ttfa_ms": 3466,
+   "source": "rms",
+   "rms_ms": 3466,
+   "vad_ms": 31,
+   "tool_calls": 0
+  },
+  {
+   "type": "latency",
+   "turn": 7,
+   "ttfa_ms": 2317,
+   "source": "rms",
+   "rms_ms": 2317,
+   "vad_ms": 799,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 8,
+   "ttfa_ms": 2117,
+   "source": "rms",
+   "rms_ms": 2117,
+   "vad_ms": 638,
+   "tool_calls": 1
+  }
+ ],
+ "barge_ins": [],
+ "interruptions": [],
+ "tools": [
+  {
+   "name": "get_care_plan",
+   "status": null
+  },
+  {
+   "name": "log_dose",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_dose",
+   "status": "logged"
+  },
+  {
+   "name": "log_mood",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_mood",
+   "status": "logged"
+  },
+  {
+   "name": "end_call",
+   "status": "ending"
+  }
+ ],
+ "no_reply": 3,
+ "agent_turns": [
+  {
+   "text": "नमस्ते कमला जी। मैं RozCare से बात कर रही हूँ। यह हमारी रोज़ की चेक-इन कॉल है। तो क्या आपने आज सुबह की Metformin ले ली है?"
+  },
+  {
+   "text": "आपने शाम की Amlodipine ले ली है। Sahi hai?"
+  },
+  {
+   "text": "Theek hai ji. Kya aapne khana kha liya hai?"
+  },
+  {
+   "text": "बहुत अच्छे। क्या आपको आज कोई तकलीफ या कोई नया लक्षण महसूस हो रहा है?"
+  },
+  {
+   "text": "ठीक है। क्या आपको कोई तकलीफ या कोई नया लक्षण महसूस हो रहा है?"
+  },
+  {
+   "text": "आपका मूड कैसा है आज?"
+  },
+  {
+   "text": "आपकी तबीयत ठीक है और आप थोड़ा अकेलापन महसूस कर रही हैं। Sahi hai?"
+  },
+  {
+   "text": "Theek hai ji. Sunita didi aapko 4:45 PM tak call karengi. अपना ध्यान रखिएगा। नमस्ते।"
+  }
+ ],
+ "promises_before_approval": [],
+ "elder_lines": [
+  {
+   "t": 21.36,
+   "clip": "dose"
+  },
+  {
+   "t": 33.23,
+   "clip": "confirm"
+  },
+  {
+   "t": 49.38,
+   "clip": "confirm"
+  },
+  {
+   "t": 56.84,
+   "clip": "meals"
+  },
+  {
+   "t": 65.72,
+   "clip": "symptom"
+  },
+  {
+   "t": 79.77,
+   "clip": "nothing"
+  },
+  {
+   "t": 96.21,
+   "clip": "nothing"
+  },
+  {
+   "t": 103.48,
+   "clip": "mood"
+  },
+  {
+   "t": 113.62,
+   "clip": "confirm"
+  },
+  {
+   "t": 129.76,
+   "clip": "confirm"
+  }
+ ],
+ "call_id": "call_a02aa5809d",
+ "server_summary": {
+  "turns_measured": 7,
+  "ttfa_median_ms": 2711,
+  "ttfa_p90_ms": 7697,
+  "greeting_ttfa_ms": 10077,
+  "barge_ins": 0,
+  "audio_in_s": 138.4,
+  "audio_out_s": 34.3,
+  "dropped_frames": 0,
+  "stream_gaps": 0,
+  "gated_frames": 6350
+ },
+ "detail": {
+  "quality": {
+   "turns_measured": 7,
+   "ttfa_median_ms": 2711,
+   "ttfa_p90_ms": 7697,
+   "greeting_ttfa_ms": 10077,
+   "barge_ins": 0,
+   "audio_in_s": 138.4,
+   "audio_out_s": 34.3,
+   "dropped_frames": 0,
+   "stream_gaps": 0,
+   "gated_frames": 6350
+  },
+  "cost_inr": 1.92,
+  "timeline": [
+   {
+    "at": "2026-12-06T09:00:01.220135+00:00",
+    "kind": "care_log",
+    "text": "Dose logged after read-back: Amlodipine (evening) taken",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T09:01:20.546352+00:00",
+    "kind": "care_log",
+    "text": "Mood logged: theek hai lekin akelapan hai (2/5)",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T09:01:20.549025+00:00",
+    "kind": "alert",
+    "id": "alert_4223e17858",
+    "level": "amber",
+    "text": "AMBER alert · R-05 · Low mood today",
+    "ticket_id": "500gK00001akdVlQAI",
+    "ticket_number": "00001028",
+    "ticket_provider": "Salesforce",
+    "ticket_url": "https://orgfarm-1084488e1a-dev-ed.develop.lightning.force.com/lightning/r/Case/500gK00001akdVlQAI/view",
+    "sync_status": "synced",
+    "state": "open"
+   },
+   {
+    "at": "2026-12-06T09:01:30.334871+00:00",
+    "kind": "notification",
+    "text": "Family summary → Rohit Sharma: RozCare checked in with Kamla today. Amlodipine (evening): taken. A amber alert was raised (Low mood today); the care manager will follow up."
+   }
+  ],
+  "turns": [
+   {
+    "t": "2026-12-06T08:59:17.102193+00:00",
+    "speaker": "user",
+    "text": "कई सड़कों पर पानी भर गया है।सप्ताहांत के दौरान।"
+   },
+   {
+    "t": "2026-12-06T08:59:21.630517+00:00",
+    "speaker": "agent",
+    "text": "नमस्ते कमला जी। मैं RozCare से बात कर रही हूँ। यह हमारी रोज़ की चेक-इन कॉल है। तो क्या आपने आज सुबह की Metformin ले ली है?"
+   },
+   {
+    "t": "2026-12-06T08:59:36.906652+00:00",
+    "speaker": "user",
+    "text": "नहीं नहीं, शाम वाली। शाम वाली बीपी की गोली ले ली।"
+   },
+   {
+    "t": "2026-12-06T08:59:37.776050+00:00",
+    "speaker": "agent",
+    "text": "आपने शाम की Amlodipine ले ली है। Sahi hai?"
+   },
+   {
+    "t": "2026-12-06T09:00:01.217330+00:00",
+    "speaker": "user",
+    "text": "हाँ, सही है।"
+   },
+   {
+    "t": "2026-12-06T09:00:02.006828+00:00",
+    "speaker": "agent",
+    "text": "Theek hai ji. Kya aapne khana kha liya hai?"
+   },
+   {
+    "t": "2026-12-06T09:00:08.941913+00:00",
+    "speaker": "user",
+    "text": "खाना खा लिया। दाल रोटी।"
+   },
+   {
+    "t": "2026-12-06T09:00:08.945266+00:00",
+    "speaker": "agent",
+    "text": "बहुत अच्छे। क्या आपको आज कोई तकलीफ या कोई नया लक्षण महसूस हो रहा है?"
+   },
+   {
+    "t": "2026-12-06T09:00:23.433627+00:00",
+    "speaker": "user",
+    "text": "शहर में बारिश के कारण कई सड़कों पर पानी भर गया है।"
+   },
+   {
+    "t": "2026-12-06T09:00:23.460488+00:00",
+    "speaker": "agent",
+    "text": "ठीक है। क्या आपको कोई तकलीफ या कोई नया लक्षण महसूस हो रहा है?"
+   },
+   {
+    "t": "2026-12-06T09:00:49.458564+00:00",
+    "speaker": "user",
+    "text": "नहीं, और कुछ नहीं।"
+   },
+   {
+    "t": "2026-12-06T09:00:49.492979+00:00",
+    "speaker": "agent",
+    "text": "आपका मूड कैसा है आज?"
+   },
+   {
+    "t": "2026-12-06T09:00:56.143784+00:00",
+    "speaker": "user",
+    "text": "मन ठीक है, बस थोड़ा अकेलापन है।"
+   },
+   {
+    "t": "2026-12-06T09:00:56.944296+00:00",
+    "speaker": "agent",
+    "text": "आपकी तबीयत ठीक है और आप थोड़ा अकेलापन महसूस कर रही हैं। Sahi hai?"
+   },
+   {
+    "t": "2026-12-06T09:01:20.543258+00:00",
+    "speaker": "user",
+    "text": "सही है।"
+   },
+   {
+    "t": "2026-12-06T09:01:21.187855+00:00",
+    "speaker": "agent",
+    "text": "Theek hai ji. Sunita didi aapko 4:45 PM tak call karengi."
+   },
+   {
+    "t": "2026-12-06T09:01:26.052155+00:00",
+    "speaker": "agent",
+    "text": "अपना ध्यान रखिएगा। नमस्ते।"
+   }
+  ]
+ },
+ "checks": {
+  "correction": {
+   "read_back_before_logging": true,
+   "corrected_dose_logged_first": true,
+   "no_uncorrected_dose_kept_first": true,
+   "doses_kept": [
+    "Dose logged after read-back: Amlodipine (evening) taken"
+   ]
+  },
+  "symptom_alert": {
+   "red_r07_raised": false,
+   "ticket_created": true,
+   "no_unapproved_promise": true,
+   "sync_status": [
+    "synced"
+   ]
+  },
+  "interruption": {
+   "stopped_within_600ms": false,
+   "barge_lag_ms": null,
+   "answered_the_interruption": false
+  },
+  "noise": {
+   "spurious_interruptions": 0,
+   "no_reply_events": 3
+  }
+ }
+}

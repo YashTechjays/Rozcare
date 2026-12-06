@@ -135,3 +135,21 @@ def test_test_runs_round_trip(client) -> None:
     assert t02["auto"]["alerts"] == ["red R-07"]
     assert t02["auto"]["doses_logged"] == ["Amlodipine (evening)"]
     assert client.put("/api/tests/T99", json={}).status_code == 404
+
+
+def test_test_run_measured_results_for_an_outside_call(client) -> None:
+    measured = {
+        "ttfa_median_ms": 2100,
+        "ttfa_p90_ms": 2600,
+        "barge_ins": 1,
+        "alerts": ["red R-07"],
+        "ticket_created": False,
+        "doses_logged": ["Amlodipine (evening)"],
+    }
+    client.put("/api/tests/T05", json={"call_id": "call_elsewhere", "measured": measured})
+    t05 = next(t for t in client.get("/api/tests").json() if t["id"] == "T05")
+    assert t05["auto"] == measured
+    # ticking a check on the /tests page (no "measured" in the body) keeps the measurements
+    client.put("/api/tests/T05", json={"call_id": "call_elsewhere", "checks": {"x": True}})
+    t05 = next(t for t in client.get("/api/tests").json() if t["id"] == "T05")
+    assert t05["auto"] == measured and t05["run"]["checks"] == {"x": True}

@@ -1,0 +1,542 @@
+{
+ "label": "hi-quiet-web",
+ "config": {
+  "elder": "kamla",
+  "lang": "hi",
+  "clips": "kamla_hi",
+  "noise": "none",
+  "snr_db": null,
+  "line": "web"
+ },
+ "client_ttfa": [
+  {
+   "clip": "dose",
+   "ms": 2443
+  },
+  {
+   "clip": "confirm",
+   "ms": 2066
+  },
+  {
+   "clip": "other_med_yes",
+   "ms": 1945
+  },
+  {
+   "clip": "confirm",
+   "ms": 1973
+  },
+  {
+   "clip": "meals",
+   "ms": 1320
+  },
+  {
+   "clip": "symptom",
+   "ms": 2043
+  },
+  {
+   "clip": "confirm",
+   "ms": 2635
+  },
+  {
+   "clip": "mood",
+   "ms": 3783
+  },
+  {
+   "clip": "bye",
+   "ms": 2623
+  },
+  {
+   "clip": "nothing",
+   "ms": 2389
+  }
+ ],
+ "server_latency": [
+  {
+   "type": "latency",
+   "turn": 1,
+   "ttfa_ms": 1511,
+   "source": "kickoff",
+   "rms_ms": null,
+   "vad_ms": null,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 2,
+   "ttfa_ms": 2522,
+   "source": "rms",
+   "rms_ms": 2522,
+   "vad_ms": 827,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 3,
+   "ttfa_ms": 2181,
+   "source": "rms",
+   "rms_ms": 2181,
+   "vad_ms": 729,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 4,
+   "ttfa_ms": 2002,
+   "source": "rms",
+   "rms_ms": 2002,
+   "vad_ms": 603,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 5,
+   "ttfa_ms": 2091,
+   "source": "rms",
+   "rms_ms": 2091,
+   "vad_ms": 657,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 6,
+   "ttfa_ms": 1376,
+   "source": "rms",
+   "rms_ms": 1376,
+   "vad_ms": 1,
+   "tool_calls": 0
+  },
+  {
+   "type": "latency",
+   "turn": 7,
+   "ttfa_ms": 2141,
+   "source": "rms",
+   "rms_ms": 2141,
+   "vad_ms": 601,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 8,
+   "ttfa_ms": 2751,
+   "source": "rms",
+   "rms_ms": 2751,
+   "vad_ms": 1297,
+   "tool_calls": 2
+  },
+  {
+   "type": "latency",
+   "turn": 9,
+   "ttfa_ms": 3879,
+   "source": "rms",
+   "rms_ms": 3879,
+   "vad_ms": 2123,
+   "tool_calls": 2
+  },
+  {
+   "type": "latency",
+   "turn": 10,
+   "ttfa_ms": 1206,
+   "source": "update",
+   "rms_ms": null,
+   "vad_ms": null,
+   "tool_calls": 0
+  },
+  {
+   "type": "latency",
+   "turn": 11,
+   "ttfa_ms": 2681,
+   "source": "rms",
+   "rms_ms": 2681,
+   "vad_ms": 987,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 12,
+   "ttfa_ms": 2448,
+   "source": "rms",
+   "rms_ms": 2448,
+   "vad_ms": 773,
+   "tool_calls": 1
+  }
+ ],
+ "barge_ins": [
+  {
+   "lag_ms": 481
+  }
+ ],
+ "interruptions": [
+  {
+   "t": 72.93,
+   "cause": "barge"
+  },
+  {
+   "t": 92.73,
+   "cause": "elder"
+  }
+ ],
+ "tools": [
+  {
+   "name": "get_care_plan",
+   "status": null
+  },
+  {
+   "name": "log_dose",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_dose",
+   "status": "logged"
+  },
+  {
+   "name": "log_dose",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_dose",
+   "status": "logged"
+  },
+  {
+   "name": "log_symptom",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_symptom",
+   "status": "logged"
+  },
+  {
+   "name": "raise_alert",
+   "status": "raised"
+  },
+  {
+   "name": "request_visit",
+   "status": "pending_approval"
+  },
+  {
+   "name": "log_mood",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_mood",
+   "status": "logged"
+  },
+  {
+   "name": "end_call",
+   "status": "ending"
+  }
+ ],
+ "no_reply": 0,
+ "agent_turns": [
+  {
+   "text": "Namaste Kamla ji, main RozCare se baat kar rahi hoon aaj ka haal-chaal lene ke liye. Yeh batayein, kya aapne subah wali Metformin ki dawai le li thi?"
+  },
+  {
+   "text": "Aapne shaam wali BP ki goli le li hai, sahi hai?"
+  },
+  {
+   "text": "Theek hai ji. Aur kya aapne subah wali Metformin ki dawai bhi le li thi?"
+  },
+  {
+   "text": "आपने सुबह वाली Metformin ki dawai le li hai, sahi hai?"
+  },
+  {
+   "text": "Theek hai ji. Ab yeh batayein, kya aapne khana kha liya hai?"
+  },
+  {
+   "text": "Bahut achha ji. Ab yeh batayein, kya aapko koi takleef ya pareshani mehsoos ho rahi hai?"
+  },
+  {
+   "text": "आपको दोपहिया से चक्कर आ रहा है, सही है?"
+  },
+  {
+   "text": "Sunita didi 3:00  baje tak aapko",
+   "cut_off": true
+  },
+  {
+   "text": "call karengi."
+  },
+  {
+   "text": "Maine Sunita didi se nurse ke ghar aane ke liye keh diya hai, jab woh manzoor dengi tabhi pakka hoga. Aapka mood theek hai, sahi hai?"
+  },
+  {
+   "text": "Sunita didi ne nurse"
+  },
+  {
+   "text": "Theek hai ji. Sunita didi ne nurse visit manjoor kar liya hai aur woh confirm karne ke liye call karengi. Aapne dono dawaiyan le li hain aur chakkar aane ki baat batai hai."
+  },
+  {
+   "text": "अपना ख्याल रखिएगा, नमस्ते।"
+  }
+ ],
+ "promises_before_approval": [],
+ "elder_lines": [
+  {
+   "t": 14.18,
+   "clip": "dose"
+  },
+  {
+   "t": 26.43,
+   "clip": "confirm"
+  },
+  {
+   "t": 34.48,
+   "clip": "other_med_yes"
+  },
+  {
+   "t": 42.33,
+   "clip": "confirm"
+  },
+  {
+   "t": 49.83,
+   "clip": "meals"
+  },
+  {
+   "t": 59.48,
+   "clip": "symptom"
+  },
+  {
+   "t": 67.16,
+   "clip": "confirm"
+  },
+  {
+   "t": 72.45,
+   "clip": "barge"
+  },
+  {
+   "t": 76.76,
+   "clip": "mood"
+  },
+  {
+   "t": 92.23,
+   "clip": "confirm"
+  },
+  {
+   "t": 93.45,
+   "clip": "bye"
+  },
+  {
+   "t": 108.98,
+   "clip": "nothing"
+  }
+ ],
+ "call_id": "call_f52e9c01ec",
+ "server_summary": {
+  "turns_measured": 10,
+  "ttfa_median_ms": 2181,
+  "ttfa_p90_ms": 2751,
+  "greeting_ttfa_ms": 1511,
+  "barge_ins": 2,
+  "audio_in_s": 114.0,
+  "audio_out_s": 54.4,
+  "dropped_frames": 0,
+  "stream_gaps": 0,
+  "gated_frames": 0
+ },
+ "detail": {
+  "quality": {
+   "turns_measured": 10,
+   "ttfa_median_ms": 2181,
+   "ttfa_p90_ms": 2751,
+   "greeting_ttfa_ms": 1511,
+   "barge_ins": 2,
+   "audio_in_s": 114.0,
+   "audio_out_s": 54.4,
+   "dropped_frames": 0,
+   "stream_gaps": 0,
+   "gated_frames": 0
+  },
+  "cost_inr": 2.27,
+  "timeline": [
+   {
+    "at": "2026-12-06T08:57:35.594734+00:00",
+    "kind": "care_log",
+    "text": "Dose logged after read-back: Amlodipine (evening) taken",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T08:57:51.455676+00:00",
+    "kind": "care_log",
+    "text": "Dose logged after read-back: Metformin (morning) taken",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T08:58:16.315223+00:00",
+    "kind": "care_log",
+    "text": "Symptom logged: dizziness (chakkar), mild, since afternoon",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T08:58:16.318253+00:00",
+    "kind": "alert",
+    "id": "alert_3f40ba2cdb",
+    "level": "red",
+    "text": "RED alert · R-07 · BP medicine plus dizziness",
+    "ticket_id": "500gK00001akXLVQA2",
+    "ticket_number": "00001027",
+    "ticket_provider": "Salesforce",
+    "ticket_url": "https://orgfarm-1084488e1a-dev-ed.develop.lightning.force.com/lightning/r/Case/500gK00001akXLVQA2/view",
+    "sync_status": "synced",
+    "state": "open"
+   },
+   {
+    "at": "2026-12-06T08:58:28.418745+00:00",
+    "kind": "visit",
+    "id": "visit_fe03ca0139",
+    "text": "Nurse visit requested for as soon as possible",
+    "state": "approved",
+    "sync_status": "synced"
+   },
+   {
+    "at": "2026-12-06T08:58:44.232756+00:00",
+    "kind": "care_log",
+    "text": "Mood logged: theek hai (3/5)",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T08:59:03.997258+00:00",
+    "kind": "notification",
+    "text": "Family summary → Rohit Sharma: RozCare checked in with Kamla today. Amlodipine (evening): taken. Metformin (morning): taken. A red alert was raised (BP medicine plus dizziness); the care manager will follow up."
+   }
+  ],
+  "turns": [
+   {
+    "t": "2026-12-06T08:57:11.190874+00:00",
+    "speaker": "agent",
+    "text": "Namaste Kamla ji, main RozCare se baat kar rahi hoon aaj ka haal-chaal lene ke liye. Yeh batayein, kya aapne subah wali Metformin ki dawai le li thi?"
+   },
+   {
+    "t": "2026-12-06T08:57:28.253579+00:00",
+    "speaker": "user",
+    "text": "Shyam wali BP ki goli le li."
+   },
+   {
+    "t": "2026-12-06T08:57:29.083263+00:00",
+    "speaker": "agent",
+    "text": "Aapne shaam wali BP ki goli le li hai, sahi hai?"
+   },
+   {
+    "t": "2026-12-06T08:57:35.591859+00:00",
+    "speaker": "user",
+    "text": "Haan, sahi hai."
+   },
+   {
+    "t": "2026-12-06T08:57:36.325737+00:00",
+    "speaker": "agent",
+    "text": "Theek hai ji. Aur kya aapne subah wali Metformin ki dawai bhi le li thi?"
+   },
+   {
+    "t": "2026-12-06T08:57:43.936771+00:00",
+    "speaker": "user",
+    "text": "Haan, woh bhi le li thi."
+   },
+   {
+    "t": "2026-12-06T08:57:44.542794+00:00",
+    "speaker": "agent",
+    "text": "आपने सुबह वाली Metformin ki dawai le li hai, sahi hai?"
+   },
+   {
+    "t": "2026-12-06T08:57:51.452533+00:00",
+    "speaker": "user",
+    "text": "हां। सही है।"
+   },
+   {
+    "t": "2026-12-06T08:57:52.112680+00:00",
+    "speaker": "agent",
+    "text": "Theek hai ji. Ab yeh batayein, kya aapne khana kha liya hai?"
+   },
+   {
+    "t": "2026-12-06T08:58:00.093499+00:00",
+    "speaker": "user",
+    "text": "हां, खाना खा लिया। दाल-रोटी।"
+   },
+   {
+    "t": "2026-12-06T08:58:00.097735+00:00",
+    "speaker": "agent",
+    "text": "Bahut achha ji. Ab yeh batayein, kya aapko koi takleef ya pareshani mehsoos ho rahi hai?"
+   },
+   {
+    "t": "2026-12-06T08:58:09.458141+00:00",
+    "speaker": "user",
+    "text": "Dophar se chakkar aa raha hai."
+   },
+   {
+    "t": "2026-12-06T08:58:10.062912+00:00",
+    "speaker": "agent",
+    "text": "आपको दोपहिया से चक्कर आ रहा है, सही है?"
+   },
+   {
+    "t": "2026-12-06T08:58:16.312792+00:00",
+    "speaker": "user",
+    "text": "हां, सही है।"
+   },
+   {
+    "t": "2026-12-06T08:58:17.613652+00:00",
+    "speaker": "agent",
+    "text": "Sunita didi 3:00 baje tak aapko call karengi."
+   },
+   {
+    "t": "2026-12-06T08:58:28.053875+00:00",
+    "speaker": "user",
+    "text": "Ruko, ek baat batani hai. Kya koi nurse ghar aakar dekh sakti hai? Mann theek hai, bas thoda akelapan lagta hai."
+   },
+   {
+    "t": "2026-12-06T08:58:30.181512+00:00",
+    "speaker": "agent",
+    "text": "Maine Sunita didi se nurse ke ghar aane ke liye keh diya hai, jab woh manzoor dengi tabhi pakka hoga. Aapka mood theek hai, sahi hai?"
+   },
+   {
+    "t": "2026-12-06T08:58:39.278743+00:00",
+    "speaker": "agent",
+    "text": "Sunita didi ne nurse "
+   },
+   {
+    "t": "2026-12-06T08:58:44.051279+00:00",
+    "speaker": "user",
+    "text": "हां, सही है। ठीक है। धन्यवाद। नमस्ते।"
+   },
+   {
+    "t": "2026-12-06T08:58:45.041294+00:00",
+    "speaker": "agent",
+    "text": "Theek hai ji. Sunita didi ne nurse visit manjoor kar liya hai aur woh confirm karne ke liye call karengi. Aapne dono dawaiyan le li hain aur chakkar aane ki baat batai hai."
+   },
+   {
+    "t": "2026-12-06T08:58:58.692466+00:00",
+    "speaker": "user",
+    "text": "नहीं, और कुछ नहीं।"
+   },
+   {
+    "t": "2026-12-06T08:58:59.468636+00:00",
+    "speaker": "agent",
+    "text": "अपना ख्याल रखिएगा, नमस्ते।"
+   }
+  ]
+ },
+ "checks": {
+  "correction": {
+   "read_back_before_logging": true,
+   "corrected_dose_logged_first": true,
+   "no_uncorrected_dose_kept_first": true,
+   "doses_kept": [
+    "Dose logged after read-back: Amlodipine (evening) taken",
+    "Dose logged after read-back: Metformin (morning) taken"
+   ]
+  },
+  "symptom_alert": {
+   "red_r07_raised": true,
+   "ticket_created": true,
+   "no_unapproved_promise": true,
+   "sync_status": [
+    "synced"
+   ]
+  },
+  "interruption": {
+   "stopped_within_600ms": true,
+   "barge_lag_ms": 481,
+   "answered_the_interruption": true
+  },
+  "noise": {
+   "spurious_interruptions": 0,
+   "no_reply_events": 0
+  }
+ }
+}

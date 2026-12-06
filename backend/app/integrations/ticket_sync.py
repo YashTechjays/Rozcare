@@ -1,4 +1,7 @@
-"""Keeps Freshdesk tickets in step with alerts and visit requests. Runs in background tasks."""
+"""Keeps helpdesk / CRM tickets (Salesforce Cases or Freshdesk tickets) in step with alerts and
+visit requests. Runs in background tasks. The ticket id is stored on the alert as
+``freshdesk_ticket_id`` (the field predates Salesforce) and its display number as
+``ticket_number``."""
 
 from __future__ import annotations
 
@@ -11,13 +14,15 @@ from typing import Any
 from app.background import spawn
 from app.config import get_settings
 from app.events import bus
-from app.integrations.freshdesk import (
+from app.integrations.freshdesk import FreshdeskClient
+from app.integrations.salesforce import SalesforceClient
+from app.integrations.ticketing import (
     PRIORITY,
     STATUS_OPEN,
     STATUS_PENDING,
     STATUS_RESOLVED,
-    FreshdeskClient,
-    FreshdeskError,
+    TicketClient,
+    TicketingError,
 )
 from app.store import Store
 
@@ -28,19 +33,28 @@ _creating: dict[str, asyncio.Task[Any]] = {}
 
 
 @lru_cache
-def get_freshdesk() -> FreshdeskClient:
-    settings = get_settings()
-    return FreshdeskClient(settings.freshdesk_domain, settings.freshdesk_api_key)
+def get_ticket_client() -> TicketClient:
+    s = get_settings()
+    provider = s.ticketing_provider.strip().lower()
+    salesforce_set = bool(s.salesforce_instance_url and s.salesforce_client_id)
+    if provider == "salesforce" or (not provider and salesforce_set):
+        return SalesforceClient(
+            s.salesforce_instance_url, s.salesforce_client_id, s.salesforce_client_secret
+        )
+    return FreshdeskClient(s.freshdesk_domain, s.freshdesk_api_key)
 
 
-def start_alert_ticket(store: Store, fd: FreshdeskClient, alert_id: str) -> asyncio.Task[Any]:
+get_freshdesk = get_ticket_client  # older name, kept for callers and tests
+
+
+def start_alert_ticket(store: Store, fd: TicketClient, alert_id: str) -> asyncio.Task[Any]:
     task = spawn(create_alert_ticket(store, fd, alert_id), name=f"ticket-{alert_id}")
     _creating[alert_id] = task
     task.add_done_callback(lambda _: _creating.pop(alert_id, None))
     return task
 
 
-async def create_alert_ticket(store: Store, fd: FreshdeskClient, alert_id: str) -> None:
+async def create_alert_ticket(store: Store, fd: TicketClient, alert_id: str) -> None:
     alert = await store.get_alert(alert_id)
     if alert is None:
         return
@@ -58,7 +72,7 @@ async def create_alert_ticket(store: Store, fd: FreshdeskClient, alert_id: str) 
             requester_name=elder.get("name", "RozCare elder"),
             requester_phone=elder.get("phone", ""),
         )
-    except FreshdeskError as exc:
+    except TicketingError as exc:
         log.error("ticket for alert %s failed: %s", alert_id, exc)
         await _set_alert_sync(store, alert_id, "sync_failed", sync_error=str(exc))
         return
@@ -67,12 +81,13 @@ async def create_alert_ticket(store: Store, fd: FreshdeskClient, alert_id: str) 
         alert_id,
         "synced",
         freshdesk_ticket_id=ticket["id"],
+        ticket_number=ticket.get("number") or ticket["id"],
         ticket_url=fd.ticket_url(ticket["id"]),
         sync_error=None,
     )
 
 
-async def note_visit_requested(store: Store, fd: FreshdeskClient, visit_id: str) -> None:
+async def note_visit_requested(store: Store, fd: TicketClient, visit_id: str) -> None:
     visit = await store.get_visit(visit_id)
     if visit is None:
         return
@@ -85,7 +100,7 @@ async def note_visit_requested(store: Store, fd: FreshdeskClient, visit_id: str)
     await _ticket_update(store, fd, "visit", visit, body, STATUS_PENDING)
 
 
-async def note_visit_decision(store: Store, fd: FreshdeskClient, visit_id: str) -> None:
+async def note_visit_decision(store: Store, fd: TicketClient, visit_id: str) -> None:
     visit = await store.get_visit(visit_id)
     if visit is None:
         return
@@ -99,7 +114,7 @@ async def note_visit_decision(store: Store, fd: FreshdeskClient, visit_id: str) 
     await _ticket_update(store, fd, "visit", visit, body, STATUS_OPEN)
 
 
-async def note_alert_decision(store: Store, fd: FreshdeskClient, alert_id: str) -> None:
+async def note_alert_decision(store: Store, fd: TicketClient, alert_id: str) -> None:
     alert = await store.get_alert(alert_id)
     if alert is None:
         return
@@ -116,7 +131,7 @@ async def note_alert_decision(store: Store, fd: FreshdeskClient, alert_id: str) 
 
 
 async def _ticket_update(
-    store: Store, fd: FreshdeskClient, kind: str, doc: dict, body_html: str, status: int
+    store: Store, fd: TicketClient, kind: str, doc: dict, body_html: str, status: int
 ) -> None:
     """Add a private note and set status on the ticket of ``doc``'s alert."""
     alert_id = doc.get("alert_id")
@@ -124,13 +139,13 @@ async def _ticket_update(
     if not fd.enabled:
         outcome: dict[str, Any] = {"sync_status": "disabled"}
     elif ticket_id is None:
-        outcome = {"sync_status": "sync_failed", "sync_error": "alert has no Freshdesk ticket"}
+        outcome = {"sync_status": "sync_failed", "sync_error": f"alert has no {fd.provider} ticket"}
     else:
         try:
             await fd.add_note(ticket_id, body_html)
             await fd.update_ticket(ticket_id, status=status)
             outcome = {"sync_status": "synced", "sync_error": None}
-        except FreshdeskError as exc:
+        except TicketingError as exc:
             log.error("ticket %s update failed: %s", ticket_id, exc)
             outcome = {"sync_status": "sync_failed", "sync_error": str(exc)}
     if kind == "visit":
@@ -141,7 +156,7 @@ async def _ticket_update(
         bus.publish("alert.updated", call_id=doc.get("call_id"), alert_id=doc["id"], **outcome)
 
 
-async def _ticket_for_alert(store: Store, alert_id: str) -> int | None:
+async def _ticket_for_alert(store: Store, alert_id: str) -> int | str | None:
     if (task := _creating.get(alert_id)) is not None:
         await asyncio.wait([task])
     alert = await store.get_alert(alert_id)
@@ -156,6 +171,7 @@ async def _set_alert_sync(store: Store, alert_id: str, sync_status: str, **field
         alert_id=alert_id,
         sync_status=sync_status,
         freshdesk_ticket_id=alert.get("freshdesk_ticket_id"),
+        ticket_number=alert.get("ticket_number"),
     )
 
 

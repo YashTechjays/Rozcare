@@ -1,0 +1,340 @@
+{
+ "label": "hinglish-tv-web",
+ "config": {
+  "elder": "mary",
+  "lang": "en",
+  "clips": "mary_hinglish",
+  "noise": "tv",
+  "snr_db": 15.0,
+  "line": "web"
+ },
+ "client_ttfa": [
+  {
+   "clip": "dose",
+   "ms": 1357
+  },
+  {
+   "clip": "confirm",
+   "ms": 8961
+  },
+  {
+   "clip": "confirm",
+   "ms": 9975
+  },
+  {
+   "clip": "confirm",
+   "ms": 2863
+  },
+  {
+   "clip": "other_med_yes",
+   "ms": 2169
+  },
+  {
+   "clip": "confirm",
+   "ms": 9901
+  }
+ ],
+ "server_latency": [
+  {
+   "type": "latency",
+   "turn": 1,
+   "ttfa_ms": 10904,
+   "source": "kickoff",
+   "rms_ms": null,
+   "vad_ms": null,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 2,
+   "ttfa_ms": 1815,
+   "source": "rms",
+   "rms_ms": 1815,
+   "vad_ms": 1358,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 3,
+   "ttfa_ms": 9276,
+   "source": "rms",
+   "rms_ms": 9276,
+   "vad_ms": 1906,
+   "tool_calls": 2
+  },
+  {
+   "type": "latency",
+   "turn": 4,
+   "ttfa_ms": 10292,
+   "source": "rms",
+   "rms_ms": 10292,
+   "vad_ms": 57,
+   "tool_calls": 0
+  },
+  {
+   "type": "latency",
+   "turn": 5,
+   "ttfa_ms": 3176,
+   "source": "rms",
+   "rms_ms": 3176,
+   "vad_ms": 964,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 6,
+   "ttfa_ms": 2285,
+   "source": "rms",
+   "rms_ms": 2285,
+   "vad_ms": 877,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 7,
+   "ttfa_ms": 10240,
+   "source": "rms",
+   "rms_ms": 10240,
+   "vad_ms": 1488,
+   "tool_calls": 1
+  }
+ ],
+ "barge_ins": [],
+ "interruptions": [],
+ "tools": [
+  {
+   "name": "get_care_plan",
+   "status": null
+  },
+  {
+   "name": "log_dose",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_dose",
+   "status": "not_logged"
+  },
+  {
+   "name": "log_dose",
+   "status": "not_logged"
+  },
+  {
+   "name": "log_dose",
+   "status": "logged"
+  },
+  {
+   "name": "log_dose",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_dose",
+   "status": "not_logged"
+  }
+ ],
+ "no_reply": 4,
+ "agent_turns": [
+  {
+   "text": "Hello Mary ji, this is RozCare calling for your daily check-in. Did you take your Calcium with Vitamin D tablet today?"
+  },
+  {
+   "text": "You didn't take your Calcium with Vitamin D tablet today. Is that right?"
+  },
+  {
+   "text": "You didn't take your Calcium with Vitamin D tablet today. Is that right?"
+  },
+  {
+   "text": "You didn't take your Calcium with Vitamin D tablet today. Is that right?"
+  },
+  {
+   "text": "Theek hai ji. Did you take your Losartan tablet this morning?"
+  },
+  {
+   "text": "You took your Losartan tablet this morning. Sahi hai?"
+  },
+  {
+   "text": "You took your Losartan tablet this morning. Sahi hai?"
+  }
+ ],
+ "promises_before_approval": [],
+ "elder_lines": [
+  {
+   "t": 21.23,
+   "clip": "dose"
+  },
+  {
+   "t": 35.5,
+   "clip": "confirm"
+  },
+  {
+   "t": 51.86,
+   "clip": "confirm"
+  },
+  {
+   "t": 67.29,
+   "clip": "confirm"
+  },
+  {
+   "t": 83.65,
+   "clip": "confirm"
+  },
+  {
+   "t": 100.78,
+   "clip": "confirm"
+  },
+  {
+   "t": 117.17,
+   "clip": "confirm"
+  },
+  {
+   "t": 125.52,
+   "clip": "other_med_yes"
+  },
+  {
+   "t": 133.85,
+   "clip": "confirm"
+  },
+  {
+   "t": 149.08,
+   "clip": "confirm"
+  }
+ ],
+ "call_id": "call_71183507b0",
+ "timed_out": false,
+ "server_summary": {
+  "turns_measured": 6,
+  "ttfa_median_ms": 3176,
+  "ttfa_p90_ms": 10292,
+  "greeting_ttfa_ms": 10904,
+  "barge_ins": 0,
+  "audio_in_s": 162.5,
+  "audio_out_s": 29.6,
+  "dropped_frames": 0,
+  "stream_gaps": 0,
+  "gated_frames": 7573
+ },
+ "detail": {
+  "quality": {
+   "turns_measured": 6,
+   "ttfa_median_ms": 3176,
+   "ttfa_p90_ms": 10292,
+   "greeting_ttfa_ms": 10904,
+   "barge_ins": 0,
+   "audio_in_s": 162.5,
+   "audio_out_s": 29.6,
+   "dropped_frames": 0,
+   "stream_gaps": 0,
+   "gated_frames": 7573
+  },
+  "cost_inr": 1.97,
+  "timeline": [
+   {
+    "at": "2026-12-06T09:05:38.045309+00:00",
+    "kind": "care_log",
+    "text": "Dose logged after read-back: Calcium with Vitamin D (afternoon) NOT taken",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T09:06:23.365773+00:00",
+    "kind": "notification",
+    "text": "Family summary → Clara D'Souza: RozCare checked in with Mary today. Calcium with Vitamin D (afternoon): not taken."
+   }
+  ],
+  "turns": [
+   {
+    "t": "2026-12-06T09:03:46.432676+00:00",
+    "speaker": "user",
+    "text": "कई सड़कों पर पानी भर गया है।Through the weekend."
+   },
+   {
+    "t": "2026-12-06T09:03:51.498693+00:00",
+    "speaker": "agent",
+    "text": "Hello Mary ji, this is RozCare calling for your daily check-in. Did you take your Calcium with Vitamin D tablet today?"
+   },
+   {
+    "t": "2026-12-06T09:04:06.413712+00:00",
+    "speaker": "user",
+    "text": "Calcium tablet. Morning wali BP tablet, Losartan."
+   },
+   {
+    "t": "2026-12-06T09:04:08.005509+00:00",
+    "speaker": "agent",
+    "text": "You didn't take your Calcium with Vitamin D tablet today. Is that right?"
+   },
+   {
+    "t": "2026-12-06T09:04:32.438766+00:00",
+    "speaker": "user",
+    "text": "the break the final over of an incredible matchतुम्हारा इंतज़ार करती है।"
+   },
+   {
+    "t": "2026-12-06T09:04:39.808809+00:00",
+    "speaker": "agent",
+    "text": "You didn't take your Calcium with Vitamin D tablet today. Is that right?"
+   },
+   {
+    "t": "2026-12-06T09:05:12.562033+00:00",
+    "speaker": "user",
+    "text": "Stay tuned. We will be right back with more."
+   },
+   {
+    "t": "2026-12-06T09:05:12.623851+00:00",
+    "speaker": "agent",
+    "text": "You didn't take your Calcium with Vitamin D tablet today. Is that right?"
+   },
+   {
+    "t": "2026-12-06T09:05:38.039500+00:00",
+    "speaker": "user",
+    "text": "हां।"
+   },
+   {
+    "t": "2026-12-06T09:05:39.009792+00:00",
+    "speaker": "agent",
+    "text": "Theek hai ji. Did you take your Losartan tablet this morning?"
+   },
+   {
+    "t": "2026-12-06T09:05:46.560723+00:00",
+    "speaker": "user",
+    "text": "वो भी ले ली, थैंक यू।"
+   },
+   {
+    "t": "2026-12-06T09:05:47.457334+00:00",
+    "speaker": "agent",
+    "text": "You took your Losartan tablet this morning. Sahi hai?"
+   },
+   {
+    "t": "2026-12-06T09:06:01.238204+00:00",
+    "speaker": "user",
+    "text": "की बड़ी खबर। शहर में बारिश के कारण कई सड़कों पर पानी भर गया है।"
+   },
+   {
+    "t": "2026-12-06T09:06:02.729416+00:00",
+    "speaker": "agent",
+    "text": "You took your Losartan tablet this morning. Sahi hai?"
+   }
+  ]
+ },
+ "checks": {
+  "correction": {
+   "read_back_before_logging": true,
+   "corrected_dose_logged_first": false,
+   "no_uncorrected_dose_kept_first": false,
+   "doses_kept": [
+    "Dose logged after read-back: Calcium with Vitamin D (afternoon) NOT taken"
+   ]
+  },
+  "symptom_alert": {
+   "red_r07_raised": false,
+   "ticket_created": false,
+   "no_unapproved_promise": true,
+   "sync_status": []
+  },
+  "interruption": {
+   "stopped_within_600ms": false,
+   "barge_lag_ms": null,
+   "answered_the_interruption": false
+  },
+  "noise": {
+   "spurious_interruptions": 0,
+   "no_reply_events": 4
+  }
+ }
+}

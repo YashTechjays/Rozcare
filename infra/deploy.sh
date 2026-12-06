@@ -4,8 +4,10 @@
 # Usage (from the repo root, after `gcloud auth login`):
 #   PROJECT=my-gcp-project REGION=asia-south1 ./infra/deploy.sh
 #
-# Secrets: if GEMINI_API_KEY / FRESHDESK_API_KEY are set in your shell when you run this, they
-# are added to Secret Manager as new versions (read from stdin, never echoed or written to disk).
+# Secrets: if GEMINI_API_KEY / FRESHDESK_API_KEY / SALESFORCE_CLIENT_SECRET are set in your shell
+# when you run this, they are added to Secret Manager as new versions (read from stdin, never
+# echoed or written to disk). For Salesforce also export SALESFORCE_INSTANCE_URL and
+# SALESFORCE_CLIENT_ID (not secret).
 # Non-secret settings come from the variables below; edit them or export them before running.
 set -euo pipefail
 
@@ -24,6 +26,9 @@ GEMINI_LIVE_MODEL="${GEMINI_LIVE_MODEL:-gemini-3.8-live}"
 GEMINI_TEXT_MODEL="${GEMINI_TEXT_MODEL:-}"
 GEMINI_VOICE_NAME="${GEMINI_VOICE_NAME:-}"
 FRESHDESK_DOMAIN="${FRESHDESK_DOMAIN:-}"
+TICKETING_PROVIDER="${TICKETING_PROVIDER:-}"
+SALESFORCE_INSTANCE_URL="${SALESFORCE_INSTANCE_URL:-}"
+SALESFORCE_CLIENT_ID="${SALESFORCE_CLIENT_ID:-}"
 PROVIDER_NAME="${PROVIDER_NAME:-RozCare Care Partners}"
 FIRESTORE_DATABASE="${FIRESTORE_DATABASE:-(default)}"
 
@@ -60,10 +65,13 @@ upsert_secret() { # name, value (from env); value is piped, never printed
 echo "==> Secrets"
 upsert_secret rozcare-gemini-api-key "${GEMINI_API_KEY:-}"
 upsert_secret rozcare-freshdesk-api-key "${FRESHDESK_API_KEY:-}"
+upsert_secret rozcare-salesforce-client-secret "${SALESFORCE_CLIENT_SECRET:-}"
 
 SECRETS=()
 gcloud secrets describe rozcare-freshdesk-api-key >/dev/null 2>&1 &&
   SECRETS+=("FRESHDESK_API_KEY=rozcare-freshdesk-api-key:latest")
+gcloud secrets describe rozcare-salesforce-client-secret >/dev/null 2>&1 &&
+  SECRETS+=("SALESFORCE_CLIENT_SECRET=rozcare-salesforce-client-secret:latest")
 if [ "$USE_VERTEXAI" != "true" ]; then
   SECRETS+=("GEMINI_API_KEY=rozcare-gemini-api-key:latest")
 fi
@@ -84,6 +92,9 @@ GEMINI_VOICE_NAME: "$GEMINI_VOICE_NAME"
 STORE_BACKEND: "firestore"
 FIRESTORE_DATABASE: "$FIRESTORE_DATABASE"
 FRESHDESK_DOMAIN: "$FRESHDESK_DOMAIN"
+TICKETING_PROVIDER: "$TICKETING_PROVIDER"
+SALESFORCE_INSTANCE_URL: "$SALESFORCE_INSTANCE_URL"
+SALESFORCE_CLIENT_ID: "$SALESFORCE_CLIENT_ID"
 PROVIDER_NAME: "$PROVIDER_NAME"
 YAML
 

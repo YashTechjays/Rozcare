@@ -214,7 +214,8 @@ function Action({ item, onVisit }: { item: TimelineItem; onVisit: Props['onVisit
               rel="noreferrer"
               className="inline-flex items-center gap-1 font-semibold text-primary-deep hover:underline"
             >
-              Ticket #{item.ticket_id} raised <ExternalLink className="size-3" aria-hidden />
+              {item.ticket_provider === 'Salesforce' ? 'Salesforce Case' : 'Ticket'} #{item.ticket_number ?? item.ticket_id} raised{' '}
+              <ExternalLink className="size-3" aria-hidden />
             </a>
           )}
           {sync && <Pill tone={sync.tone}>{sync.text}</Pill>}

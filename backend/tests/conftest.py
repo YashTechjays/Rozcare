@@ -1,4 +1,4 @@
-"""Every test gets a fresh, file-backed memory store in a temp dir and no Freshdesk.
+"""Every test gets a fresh, file-backed memory store in a temp dir and no Freshdesk/Salesforce.
 
 Environment variables override any developer .env, so tests never touch real services.
 """
@@ -25,6 +25,10 @@ def isolated_env(tmp_path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("LOG_DIR", str(tmp_path / "logs"))
     monkeypatch.setenv("FRESHDESK_DOMAIN", "")
     monkeypatch.setenv("FRESHDESK_API_KEY", "")
+    monkeypatch.setenv("TICKETING_PROVIDER", "")
+    monkeypatch.setenv("SALESFORCE_INSTANCE_URL", "")
+    monkeypatch.setenv("SALESFORCE_CLIENT_ID", "")
+    monkeypatch.setenv("SALESFORCE_CLIENT_SECRET", "")
     monkeypatch.setenv("GEMINI_TEXT_MODEL", "")
     for cached in (get_settings, get_store, ticket_sync.get_freshdesk):
         cached.cache_clear()

@@ -3,7 +3,7 @@
 Children move to other cities for work; parents often stay back alone. **RozCare is a Gemini Live
 voice agent that calls elders every day in Hindi or English (and Hinglish).** It checks medicines,
 meals, mood and symptoms, **reads every entry back before saving**, runs clinician-style rules on
-what it heard, and turns that into real actions: care-log entries, a **Freshdesk ticket**, a
+what it heard, and turns that into real actions: care-log entries, a **Salesforce Case** (or Freshdesk ticket), a
 visit request that a **care manager approves**, and a summary for the family.
 
 Built for *Build with Google Gemini* (Customer & Frontline Voice Agents). **All data is
@@ -19,7 +19,7 @@ Browser (elder web call)  ──mic PCM16 16k──▶  /ws/call/{call_id}  ─�
                                                    tools.py ──▶ rules_engine.py (JSON rules)
                                                       │              │
                                                       ▼              ▼
-                                          Firestore (or local JSON)  Freshdesk API v2
+                                          Firestore (or local JSON)  Salesforce REST (Cases)
                                                       │
 Care console (React) ◀── REST + SSE /api/events ──────┘
 ```
@@ -29,7 +29,7 @@ Care console (React) ◀── REST + SSE /api/events ──────┘
   adapter is `adapters/web.py`.
 - `backend/app/calls.py`: call lifecycle. It builds the elder's prompt, wires the tools, persists
   transcript, latency and cost, and runs the family summary.
-- `backend/app/tools.py`: the 10 tools, plus `rules_engine.py` and `integrations/` (Freshdesk,
+- `backend/app/tools.py`: the 10 tools, plus `rules_engine.py` and `integrations/` (Salesforce, Freshdesk,
   family notifications).
 - `frontend/`: React + Vite + TS + Tailwind. `/` is the care console, `/call/:elderId` the elder
   call page, `/tests` the scripted-test results.
@@ -39,8 +39,8 @@ Care console (React) ◀── REST + SSE /api/events ──────┘
 
 | Where | What |
 | --- | --- |
-| **Gemini Live API, native audio** (`GEMINI_LIVE_MODEL`, default `gemini-3.8-live`) | Speech-to-speech conversation. PCM16 16 kHz in, 24 kHz out. Built-in VAD drives barge-in (`interrupted`). Input/output transcription feeds the captions and the console. Sliding-window context compression is on. |
-| **Function calling** in the Live session | `get_care_plan`, `log_dose`, `log_symptom`, `log_mood`, `check_rules`, `raise_alert`, `request_visit`, `notify_family`, `undo_last_action`, `end_call`. Tools return in milliseconds; Freshdesk work runs in the background so the agent keeps talking. |
+| **Gemini Live API, native audio** (`GEMINI_LIVE_MODEL`, default `gemini-3.8-live`) | Speech-to-speech conversation. PCM16 16 kHz in, 24 kHz out. Built-in VAD drives barge-in (`interrupted`), tuned for household noise (start sensitivity low, 300 ms prefix) behind a gateway noise gate. Input/output transcription feeds the captions and the console. Sliding-window context compression is on. |
+| **Function calling** in the Live session | `get_care_plan`, `log_dose`, `log_symptom`, `log_mood`, `check_rules`, `raise_alert`, `request_visit`, `notify_family`, `undo_last_action`, `end_call`. Tools return in milliseconds; CRM work (Salesforce Cases) runs in the background so the agent keeps talking. |
 | **Gemini Flash** (`GEMINI_TEXT_MODEL`) | A 2–3 sentence family summary after each call. Falls back to a template if unset. |
 | **Gemini Enterprise Agent Platform (Vertex AI)** | Default access path via `google-genai` (`GOOGLE_GENAI_USE_VERTEXAI=true`). A Gemini API key is the local-dev fallback. |
 
@@ -77,7 +77,7 @@ Prerequisites: Python 3.12 via [uv](https://docs.astral.sh/uv/) (uv fetches 3.12
 Gemini API key.
 
 ```bash
-cp .env.example .env    # fill in Google access (and Freshdesk); never commit .env
+cp .env.example .env    # fill in Google access (and Salesforce or Freshdesk); never commit .env
 cd backend && uv sync && cd ..
 cd frontend && npm install && cd ..
 
@@ -92,8 +92,15 @@ cd frontend && npm run dev
 - Local data defaults to a JSON file (`STORE_BACKEND=memory`, `backend/.data/store.json`). Delete
   that file to reset. Use `STORE_BACKEND=firestore` for Firestore (or its emulator via
   `FIRESTORE_EMULATOR_HOST`).
-- Freshdesk is optional locally. Without `FRESHDESK_DOMAIN` and `FRESHDESK_API_KEY`, alerts show
-  "Freshdesk not configured".
+- **CRM / ticketing: Salesforce** (default when configured) or Freshdesk, both optional locally.
+  Salesforce needs a Connected App with the OAuth client-credentials flow enabled and a run-as
+  user: set `SALESFORCE_INSTANCE_URL`, `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` (no user
+  password is stored). Each amber/red alert becomes a **Case** (Origin Phone, priority High for
+  red, Medium for amber; elder in SuppliedName/SuppliedPhone); a visit request adds an internal
+  Case comment and sets the Case to Escalated; the care manager's approval adds a comment and sets
+  it to Working; closing an alert closes the Case. The console links each alert to its Case.
+  `TICKETING_PROVIDER=freshdesk` with `FRESHDESK_DOMAIN` / `FRESHDESK_API_KEY` uses Freshdesk
+  instead. With neither, alerts show "not configured".
 
 Headless check of credentials, model id and tool declarations (no browser):
 
@@ -110,7 +117,7 @@ cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check
 cd frontend && npm run build && npm run lint
 ```
 
-The tests cover the rules engine (each rule), the Freshdesk client (mocked HTTP, retry/backoff),
+The tests cover the rules engine (each rule), the Salesforce and Freshdesk clients (mocked HTTP: OAuth token refresh, retry/backoff, field mapping),
 the tools (read-back refusal, correction, R-07 → red alert and ticket, sync failure), the session
 (barge-in, tool round-trip, agent hang-up), the call socket and the console API.
 
@@ -120,7 +127,7 @@ Everything is logged locally under `backend/logs/` (git-ignored):
 
 | File | What is in it |
 | --- | --- |
-| `backend.log` | The server console, plus every API request (method, path, status, duration, body of writes), Freshdesk requests and responses, and Gemini Flash summary prompts and replies. Rotated at 10 MB. |
+| `backend.log` | The server console, plus every API request (method, path, status, duration, body of writes), Salesforce / Freshdesk requests and responses, and Gemini Flash summary prompts and replies. Rotated at 10 MB. |
 | `calls/<call_id>/trace.jsonl` | One JSON line per event, with wall time and ms since the call opened: the full Live config sent to Gemini (system prompt, tool declarations), every raw Live server message (audio shown as its byte count), every tool call with args, result and duration, every tool response sent back, every event sent to and control message received from the browser, mic audio levels per second, and any error with its traceback. |
 | `calls/<call_id>/caller.wav`, `agent.wav` | Both sides of the call audio (16 kHz in, 24 kHz out). |
 
@@ -137,8 +144,9 @@ login is an account without access to `GOOGLE_CLOUD_PROJECT`. Run
 
 ```bash
 gcloud auth login
-PROJECT=<gcp-project> REGION=asia-south1 FRESHDESK_DOMAIN=<you>.freshdesk.com \
-  FRESHDESK_API_KEY=<key> ./infra/deploy.sh
+PROJECT=<gcp-project> REGION=asia-south1 \
+  SALESFORCE_INSTANCE_URL=https://<org>.my.salesforce.com SALESFORCE_CLIENT_ID=<id> \
+  SALESFORCE_CLIENT_SECRET=<secret> ./infra/deploy.sh
 ```
 
 The script enables the APIs and creates an Artifact Registry repo, a Firestore database and a
@@ -156,18 +164,95 @@ and TV noise, and three scenarios (correction, symptom alert, interruption). Rec
   speech to the first audio chunk of the reply.
 - **Cost**: an estimate per call from the rates in env.
 
-### Measured results
+### Measured results (6 Dec, real Gemini Live on Vertex, live Salesforce)
 
-| Condition | Calls | Pass | TTFA median | TTFA p90 | Tickets |
-| --- | --- | --- | --- | --- | --- |
-| Hindi · quiet | 3 | _tbd_ | _tbd_ | _tbd_ | _tbd_ |
-| Hindi · TV noise | 3 | _tbd_ | _tbd_ | _tbd_ | _tbd_ |
-| English/Hinglish · quiet | 3 | _tbd_ | _tbd_ | _tbd_ | _tbd_ |
-| English/Hinglish · TV noise | 3 | _tbd_ | _tbd_ | _tbd_ | _tbd_ |
+Eight scripted calls: Hindi (Kamla) and code-switched Hinglish (Mary) × quiet and TV × browser
+audio and a simulated phone line. Each call runs the whole story: correction, dizziness after the
+BP tablet, an interruption, the care manager approving the visit through the console API. The
+elder is a synthetic TTS voice; the TV is synthetic Hindi/English newsreader dialogue over music,
+mixed **15 dB below the elder's voice**. Every run uses a fresh backend with an empty store.
+`scripts/test_caller/run_matrix.sh` reruns it, `report.py` prints this table.
 
-_Filled in from the /tests page after the scripted runs._
+| Run | Line | Noise | Correction | R-07 red | Salesforce Case | No promise | Barge-in stop | Answered | First-word latency median / p90 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Hindi | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 481 ms | ✅ | 2.23 / 2.64 s |
+| Hinglish | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 538 ms | ✅ | 2.26 / 3.05 s |
+| Hindi | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 714 ms | ✅ | 2.20 / 3.25 s |
+| Hinglish | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 526 ms | ✅ | 2.15 / 3.00 s |
+| Hindi | browser 16 kHz | TV | ✅ | ❌ ¹ | ✅ ¹ | ✅ | missed | ❌ | 2.14 / 7.38 s |
+| Hinglish | browser 16 kHz | TV | ❌ ² | ❌ ² | ❌ | ✅ | missed | ❌ | 5.91 / 9.98 s |
+| Hindi | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 717 ms | ✅ | 2.04 / 2.89 s |
+| Hinglish | phone 8 kHz G.711 | TV | ❌ | ✅ | ✅ | ✅ | 566 ms | ✅ | 2.33 / 5.87 s |
 
-### Automated live calls (5–6 Dec, real Gemini on Vertex, synthetic voice)
+¹ The dizziness line was not heard over the TV, so R-07 could not fire; the Case came from the
+low-mood rule (R-05, amber). ² The agent misheard the dose, re-asked until the 4-minute test
+limit, and never reached symptoms.
+
+**First-word latency** is measured at the caller, from the end of the elder's line to the first
+agent audio it hears (the gateway's own figure agrees within ~0.3 s in quiet runs). Turns with no
+tool call answer in ~1.4 s; turns that save an entry take 2–2.6 s, because each function call is
+a model round trip (our tools answer in under 5 ms). **Barge-in stop** is from the elder starting
+to talk over the agent to the agent's audio stopping.
+
+**What this shows, honestly:**
+- **Quiet room: 4/4 calls passed every check**, browser and phone, Hindi and Hinglish, each with a
+  real Salesforce Case, visit comment and status change. An earlier matrix (same settings, CRM
+  off) gave the same: 4/4 quiet calls passed the story checks, barge-in 503–543 ms.
+- **TV 15 dB below the voice: not yet reliable.** Across both matrices the dizziness alert fired
+  in 5 of 8 TV calls and barge-in was caught in 4 of 8. Failures are mishearing (short answers
+  like "haan, sahi hai" or a correction lost under the TV) and slow greetings (6–11 s). In all 16
+  runs every alert matched a confirmed entry (15 alerts: 14 red R-07, 1 amber low mood) and the
+  agent never promised an unapproved visit.
+
+### Phone audio (simulated PSTN)
+
+`/ws/call/{id}?line=pstn` takes and returns 8 kHz PCM16 (Exotel AgentStream's format); the
+gateway resamples 8k→16k in and 24k→8k out (`adapters/telephony_audio.py`, streaming FIR). The
+scripted caller first puts its audio through a phone leg: 16k→8k, 300–3400 Hz band-pass, G.711
+μ-law. **Result: the phone path adds no measurable latency** (quiet medians 2.15–2.20 s phone vs
+2.23–2.26 s browser). Not included: the carrier's own network delay, which adds on top and was not
+measured, because no real Exotel number was available on deadline day. The Exotel adapter itself (its
+JSON/base64 envelope) is roadmap.
+
+### Household noise
+
+Without help, a TV stopped the agent from ever speaking: Gemini's VAD heard TV dialogue as the
+user talking and never heard them stop, so it waited forever (at 10, 15 and 20 dB, with any VAD
+sensitivity). The gateway now runs a **noise gate** (`live/noise_gate.py`): it tracks the
+background level over the last 10 s and turns frames that are not clearly above it down by 30 dB
+before Gemini, so the VAD hears the elder over near-silence. It is off in a quiet room. Limits:
+at 15 dB it works but mishears (table above); at **10 dB it fails** (a TV right beside a
+speakerphone). Real phones and browsers add their own noise suppression, which the scripted caller
+does not; a speech-vs-media classifier is on the roadmap.
+
+### Live CRM (Salesforce)
+
+Alerts are real Salesforce Cases in a Developer Edition org, through the REST API (OAuth
+client-credentials). Example from a verification call (Case 00001026): Subject "[RED] Kamla
+Sharma — BP medicine plus dizziness", Priority High, Origin Phone; internal comment "Visit
+requested — pending approval" and status Escalated; after the care manager approved in the
+console, a second comment "Visit approved by Sunita Verma" and status Working. The console links
+each alert to its Case.
+
+## Unit economics (estimates)
+
+Measured per call in the matrix above: **1.6–2.7 min of audio into Gemini and 0.5–0.9 min out.**
+At the rates in `.env.example` (audio in $0.005/min, out $0.018/min, ₹88/USD, phone ₹1.2/min,
+all estimates to be replaced with contracted rates):
+
+| Per elder | Browser call | Phone call |
+| --- | --- | --- |
+| Gemini Live audio, one call | ₹1.7–2.3 | ₹1.7–2.3 |
+| Telephony, one call (~2 min) | – | ~₹2.4 |
+| **One daily call** | **~₹2** | **~₹4–5** |
+| **30 calls a month** | **~₹60** | **~₹130–150** |
+
+Not included: the Cloud Run instance (a fixed cost shared across all elders), Firestore, the
+Flash family summary (a fraction of a paisa per call), CRM seats and the care manager's time. The
+console shows each call's estimated cost. We have not set a price; the point is that the AI call
+itself costs a few rupees, so the business is the care manager's time it saves.
+
+### Earlier demo-story runs (5–6 Dec, quiet, before the noise work)
 
 Full demo-story calls driven by a scripted caller (macOS TTS voices for Kamla, streamed over the
 same WebSocket as the browser, quiet audio, no TV noise), with the visit approved through the
@@ -189,8 +274,11 @@ under 5 ms). "Barge-in stop" is from the elder starting to talk over the agent t
 
 ## Roadmap
 
-- Phone calls at scale via Exotel AgentStream (8 kHz telephony, resampled), with scheduled
-  outbound calls.
+- Phone calls via Exotel AgentStream: the 8 kHz gateway path is built and measured (see
+  Telephony); still to do are the Exotel adapter (their JSON/base64 envelope), an Exotel account
+  and number, and scheduled outbound calls.
+- Better separation of the elder from TV dialogue than an energy gate (a speech-vs-media
+  classifier, or the handset's noise suppression measured on real phones).
 - More Indian languages.
 - A consented family voice or avatar (needs explicit consent and Google allowlisting; not in this
   build).
@@ -202,11 +290,13 @@ under 5 ms). "Barge-in stop" is from the elder starting to talk over the agent t
 ```
 backend/app/       main.py, api.py (REST+SSE), calls.py, tools.py, rules_engine.py, store.py,
                    seed.py, metrics.py, events.py, live/ (session, prompts, tool_specs, smoke),
-                   adapters/web.py, integrations/ (freshdesk, ticket_sync, notify), rules/
+                   live/noise_gate.py, adapters/ (web.py, telephony_audio.py),
+                   integrations/ (salesforce, freshdesk, ticket_sync, notify), rules/
 backend/tests/     pytest
 frontend/src/      pages/ (Console, Call, Tests), components/, lib/ (audio, api, events)
 frontend/public/worklets/   AudioWorklets (mic capture 16 kHz, playback 24 kHz)
 infra/deploy.sh    Cloud Run deploy
-scripts/           the 12 scripted test calls
+scripts/           the 12 scripted test calls; test_caller/ (synthetic elder + TV, phone line,
+                   run_matrix.sh, report.py, results/ with the measured runs)
 CLAUDE.md          build brief · DECISIONS.md decision log
 ```

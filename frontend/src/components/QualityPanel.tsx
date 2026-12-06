@@ -1,7 +1,7 @@
 import { Download, ExternalLink, FileText, Gauge, Info, Ticket } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { AppConfig, CallDetail } from '../lib/api.ts'
-import { syncLabel } from '../lib/format.ts'
+import { syncLabel, getTicketProvider } from '../lib/format.ts'
 import LatencyChart from './LatencyChart.tsx'
 import { Card, CardHeader, Empty, Panel, Pill, Stat } from './ui.tsx'
 
@@ -88,7 +88,7 @@ export default function QualityPanel({ detail, config }: { detail: CallDetail | 
         </div>
 
         <div>
-          <SectionLabel icon={<Ticket className="size-3.5" aria-hidden />}>Freshdesk sync</SectionLabel>
+          <SectionLabel icon={<Ticket className="size-3.5" aria-hidden />}>{getTicketProvider()} sync</SectionLabel>
           {detail.alerts.length === 0 ? (
             <p className="text-[13px] text-muted">No alerts on this call.</p>
           ) : (
@@ -110,7 +110,7 @@ export default function QualityPanel({ detail, config }: { detail: CallDetail | 
                         target="_blank"
                         rel="noreferrer"
                       >
-                        #{a.freshdesk_ticket_id} <ExternalLink className="size-3" aria-hidden />
+                        #{a.ticket_number ?? a.freshdesk_ticket_id} <ExternalLink className="size-3" aria-hidden />
                       </a>
                     )}
                     {a.sync_error && <span className="w-full text-[11.5px] text-amber-ink">{a.sync_error}</span>}

@@ -109,7 +109,7 @@ Short log of choices made while building. Newest at the bottom of each day.
 
 ### 2026-12-05: first real Gemini runs
 
-- **Vertex AI with the developer's gcloud login (ADC)** in project `<GCP_PROJECT>`,
+- **Vertex AI with the developer's gcloud login (ADC)** in the developer's GCP project (`GOOGLE_CLOUD_PROJECT`),
   `us-central1`; no API key. The ADC quota project is the same project, so usage bills to its
   credit. `gemini-3.8-live` is accepted on Vertex.
 - Smoke (plain session, Hindi): greeting in Hindi, 781 ms to first audio.
@@ -211,3 +211,87 @@ with the console approving the visit. Each run surfaced something; all fixes hav
   table, alerts beside it, then the call timeline and call quality, then recent calls. The elder
   call page is a dark call screen with a status badge, large captions and round controls.
 
+
+## 2026-12-06 — Phone-line latency, household noise, test matrix (judges' asks)
+
+- **Phone audio is measured through a simulated carrier leg, not real PSTN.** A real Exotel number
+  needs an account with KYC, which was not possible on deadline day. `/ws/call?line=pstn` makes
+  the gateway take and return 8 kHz PCM16 (Exotel AgentStream's format) and resample 8k→16k in,
+  24k→8k out (`adapters/telephony_audio.py`, numpy windowed-sinc FIR that keeps state across
+  20 ms frames). The scripted caller puts its audio through a phone leg first: 16k→8 kHz,
+  300–3400 Hz band-pass, G.711 μ-law. The carrier's own network delay is not included; the
+  Exotel adapter itself (their JSON/base64 envelope) is still to be written on top of this.
+- **Scripted caller moved into the repo** (`scripts/test_caller/`): macOS TTS elder lines
+  (`clips.json`, Hindi for Kamla, code-switched Hinglish for Mary), a synthetic TV track
+  (overlapping Hindi/English newsreader lines over a music bed, invented text), `run_matrix.sh`
+  (each run against a fresh isolated backend on :8001, so runs never see each other's entries and
+  the demo store on :8000 is untouched) and `report.py` (tables, and publishing to /tests).
+  First-word latency is measured at the caller, which knows exactly when the elder stopped.
+- **Mary's correction line changed** to fit her care plan (Losartan is a morning tablet):
+  "Haan, maine afternoon wali calcium tablet li… no no, sorry, morning wali BP tablet, Losartan."
+- **Finding: a TV in the room stopped the agent from ever speaking.** Gemini's VAD reported
+  `ACTIVITY_START` on the TV within 0.24 s and never `ACTIVITY_END` (a TV never pauses), so the
+  model waited for the "user" to finish: no greeting, no reply, for 4 minutes. Same at 10, 15
+  and 20 dB below the elder's voice, and with start sensitivity LOW / end HIGH.
+- **Fix: a gateway noise gate** (`live/noise_gate.py`). Each frame is compared with the
+  background level, min(median, 5 × 10th percentile) of the last 10 s of frame levels (the
+  TV's typical level; when the elder does most of the talking, the 10th percentile is their
+  pauses, so they are never mistaken for background). Frames under 7× background are attenuated
+  30 dB before Gemini; sustained sound (≥100 ms) holds the gate open 400 ms for word endings.
+  Off when the background is below RMS 40 (a quiet room, or a browser with noise suppression).
+  Tuned offline on the real clips and TV through the phone leg (TV let through ~1% of the time,
+  1.5 short bursts a minute; elder speech kept 76% at 15 dB, 92% at 20 dB), then verified live.
+  A first version used the plain median: a talkative elder in a quiet room raised it to their
+  own level and the gate muted them (23% of frames kept in simulation; caught by a quiet run
+  showing gated frames). Regression test added.
+- **VAD defaults: start sensitivity LOW, prefix padding 300 ms.** Short TV bursts that get past
+  the gate no longer count as the elder starting to talk. Quiet-room barge-in still stopped the
+  agent in about 0.5 s with these settings.
+- **Latency timer uses the same background level** (speech = above 5× background, floor RMS 500).
+  With the old fixed threshold a TV kept every frame "voiced" and every reply became an
+  unmeasured overlap.
+- **`<no speech detected>` stripped from transcripts.** The model emits it in its output
+  transcription; the markup filter now removes any short `<…>` tag.
+- **/tests can show results for calls outside the store**: a test run may carry `measured`
+  numbers (same shape as the auto-filled ones); edits from the page keep them.
+- **10 dB is beyond what the gate handles**: the agent talks but mishears and is cut off. 10 dB
+  is a TV right next to a speakerphone; on a handset held to the mouth a TV ~2 m away is about
+  20 dB below the voice. Real phones and browsers also run their own noise suppression, which
+  the scripted caller does not.
+
+## 2026-12-06 — Salesforce as the live CRM (user request)
+
+- **Salesforce Cases replace Freshdesk as the default ticketing target**, at the user's request
+  (they supplied a Salesforce Developer Edition org; Freshdesk was never configured). Freshdesk
+  stays as an option (`TICKETING_PROVIDER=freshdesk`). With no provider set, Salesforce is used
+  when its client id and instance URL are present.
+- **Auth: OAuth 2.0 client-credentials flow** of the org's Connected App. Only the instance URL,
+  client id and client secret are used; the user password in the supplied env file is not
+  needed and not copied. The token is cached and fetched again once on a 401.
+- **Only the three Salesforce values were copied** from the user's general env file into
+  RozCare's `.env` (git-ignored). That file holds keys for unrelated services; none of them are
+  read by RozCare.
+- **Mapping:** alert → Case (Subject "[RED] Name — reason", plain-text Description with the care
+  log and rule, Priority High for red / Medium for amber, Status New, Origin Phone,
+  SuppliedName/SuppliedPhone). Visit request → internal CaseComment + Status Escalated (waiting
+  for the care manager). Approval → comment + Working. Alert closed as not needed → comment +
+  Closed. The console shows the CaseNumber and links to the Case in Lightning.
+- **Shared interface** (`integrations/ticketing.py`): both clients expose the same five members
+  and raise `TicketingError`; `ticket_sync` works with either. The alert keeps the ticket id in
+  `freshdesk_ticket_id` (field name predates Salesforce) and the display number in
+  `ticket_number`.
+- Tests blank all Salesforce settings, so the suite can never create real Cases.
+
+## 2026-12-06 — Final test matrix and live Salesforce verification
+
+- **Salesforce verified live** before the matrix: a scripted dizziness call on an isolated backend
+  created Case 00001026 (High, Origin Phone), added the "visit requested" comment (status
+  Escalated) and, after console approval, the "visit approved" comment (status Working). Read back
+  with a read-only SOQL query.
+- **The matrix was run twice with the same audio settings**: once with no CRM configured (Freshdesk
+  key was empty, so every "ticket" check failed for that reason alone), then again with
+  Salesforce on. The README table is the second run; the first is cited for the quiet-room
+  barge-in figures and the TV totals (5/8 R-07, 4/8 barge-in across both).
+- **TV results are reported as they came out, not tuned further on deadline day.** Quiet calls
+  pass every check; at 15 dB TV the agent sometimes mishears short answers and corrections.
+- **Test check renamed** "Freshdesk ticket created" → "CRM ticket created" (provider-neutral).

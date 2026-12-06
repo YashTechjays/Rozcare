@@ -31,6 +31,18 @@ class Settings(BaseSettings):
     # Off by default: a fixed speech language_code can fight Hinglish code-switching.
     live_set_language_code: bool = False
     vad_rms_threshold: float = 500.0  # PCM16 RMS above which a frame counts as speech (TTFA timer)
+    # Gateway noise gate: in a noisy room, attenuate frames that are not clearly speech before
+    # they reach Gemini (a steady TV otherwise holds its VAD "in speech" forever).
+    noise_gate: bool = True
+    noise_gate_attenuation_db: float = 30.0
+    noise_gate_hangover_ms: int = 400
+    # Live API VAD sensitivity: "" (API default), "low" or "high". Low start + 300 ms prefix keeps
+    # short TV bursts from cutting the agent off; quiet-room barge-in still stops in ~0.5 s.
+    live_vad_start_sensitivity: str = "low"
+    live_vad_end_sensitivity: str = ""
+    # Speech Gemini needs before it commits to "the user started talking" (0 = API default).
+    # Higher values ignore short bursts (a loud TV syllable) at the cost of a later barge-in.
+    live_vad_prefix_padding_ms: int = 300
 
     provider_name: str = "RozCare Care Partners"
     frontend_origin: str = "http://localhost:5173"
@@ -41,9 +53,15 @@ class Settings(BaseSettings):
     firestore_database: str = "(default)"
     data_dir: str = str(REPO_ROOT / "backend" / ".data")
 
-    # Ticketing (empty domain = Freshdesk sync disabled, shown as such in the console)
+    # Ticketing / CRM: "salesforce", "freshdesk", or "" = Salesforce when its client is set,
+    # else Freshdesk. Unconfigured = sync disabled, shown as such in the console.
+    ticketing_provider: str = ""
     freshdesk_domain: str = ""
     freshdesk_api_key: str = ""
+    # Salesforce Connected App, OAuth client-credentials flow (no user password stored)
+    salesforce_instance_url: str = ""
+    salesforce_client_id: str = ""
+    salesforce_client_secret: str = ""
 
     # When the care manager promises to call back, by alert level (minutes from now)
     callback_minutes_red: int = 30

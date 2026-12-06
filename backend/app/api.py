@@ -37,8 +37,11 @@ async def config() -> dict[str, Any]:
     return {
         "live_model": s.gemini_live_model,
         "provider_name": s.provider_name,
-        "freshdesk_enabled": fd.enabled,
-        "freshdesk_domain": fd.domain or None,
+        "ticketing_provider": fd.provider,
+        "ticketing_enabled": fd.enabled,
+        "ticketing_label": fd.label,
+        "freshdesk_enabled": fd.enabled,  # older names, same meaning
+        "freshdesk_domain": getattr(fd, "domain", None) or None,
         "store_backend": s.store_backend,
         "cost_rates": {
             "audio_in_usd_per_min": s.rate_audio_in_usd_per_min,
@@ -363,6 +366,8 @@ def _timeline(call, entries, alerts, visits, notes, audit, fd) -> list[dict[str,
                 "level": a["level"],
                 "text": f"{a['level'].upper()} alert · {a['rule_id']} · {a['reason']}",
                 "ticket_id": a.get("freshdesk_ticket_id"),
+                "ticket_number": a.get("ticket_number") or a.get("freshdesk_ticket_id"),
+                "ticket_provider": fd.provider,
                 "ticket_url": fd.ticket_url(a.get("freshdesk_ticket_id")),
                 "sync_status": a.get("sync_status"),
                 "state": a["state"],
@@ -410,6 +415,9 @@ class TestRunUpdate(BaseModel):
     call_id: str | None = None
     checks: dict[str, bool | None] = {}
     notes: str = ""
+    # Measured results for a call that is not in this store (e.g. a scripted run against an
+    # isolated test backend): same shape as the auto-filled fields. Kept when omitted.
+    measured: dict[str, Any] | None = None
 
 
 @router.get("/tests")
@@ -421,6 +429,8 @@ async def list_tests() -> list[dict[str, Any]]:
     for sc in scenarios:
         run = runs.get(sc["id"])
         auto = await _auto_checks(run["call_id"]) if run and run.get("call_id") else None
+        if auto is None and run:
+            auto = run.get("measured")
         out.append({**sc, "run": run, "auto": auto})
     return out
 
@@ -430,8 +440,12 @@ async def update_test(test_id: str, body: TestRunUpdate) -> dict[str, Any]:
     scenarios = {s["id"] for s in json.loads(SCENARIOS_FILE.read_text(encoding="utf-8"))}
     if test_id not in scenarios:
         raise HTTPException(404, "unknown test")
+    store = get_store()
     run = {"id": test_id, **body.model_dump(), "updated_at": now_iso()}
-    await get_store().put_test_run(run)
+    if body.measured is None:  # an edit from the /tests page: keep the scripted measurements
+        previous = {r["id"]: r for r in await store.list_test_runs()}.get(test_id) or {}
+        run["measured"] = previous.get("measured")
+    await store.put_test_run(run)
     return run
 
 

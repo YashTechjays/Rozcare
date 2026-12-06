@@ -1,6 +1,6 @@
 import { Check, Clock, ExternalLink, House, RefreshCw, ShieldCheck, TriangleExclamationPoint, X } from 'lucide-react'
 import type { Alert } from '../lib/api.ts'
-import { syncLabel } from '../lib/format.ts'
+import { syncLabel, getTicketProvider } from '../lib/format.ts'
 import { Avatar, Button, Card, Empty, Pill } from './ui.tsx'
 
 type Props = {
@@ -83,7 +83,8 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline"
           >
-            Ticket #{a.freshdesk_ticket_id} <ExternalLink className="size-3" aria-hidden />
+            {getTicketProvider() === 'Salesforce' ? 'Case' : 'Ticket'} #{a.ticket_number ?? a.freshdesk_ticket_id}{' '}
+            <ExternalLink className="size-3" aria-hidden />
           </a>
         )}
         {a.sync_status === 'sync_failed' && (

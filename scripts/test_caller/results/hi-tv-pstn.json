@@ -1,0 +1,513 @@
+{
+ "label": "hi-tv-pstn",
+ "config": {
+  "elder": "kamla",
+  "lang": "hi",
+  "clips": "kamla_hi",
+  "noise": "tv",
+  "snr_db": 15.0,
+  "line": "pstn"
+ },
+ "client_ttfa": [
+  {
+   "clip": "dose",
+   "ms": 2042
+  },
+  {
+   "clip": "confirm",
+   "ms": 2023
+  },
+  {
+   "clip": "other_med_yes",
+   "ms": 2208
+  },
+  {
+   "clip": "nothing",
+   "ms": 1375
+  },
+  {
+   "clip": "confirm",
+   "ms": 2013
+  },
+  {
+   "clip": "meals",
+   "ms": 1338
+  },
+  {
+   "clip": "symptom",
+   "ms": 2702
+  },
+  {
+   "clip": "mood",
+   "ms": 2818
+  },
+  {
+   "clip": "bye",
+   "ms": 2892
+  }
+ ],
+ "server_latency": [
+  {
+   "type": "latency",
+   "turn": 1,
+   "ttfa_ms": 7938,
+   "source": "kickoff",
+   "rms_ms": null,
+   "vad_ms": null,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 2,
+   "ttfa_ms": 2318,
+   "source": "rms",
+   "rms_ms": 2318,
+   "vad_ms": 785,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 3,
+   "ttfa_ms": 1441,
+   "source": "rms",
+   "rms_ms": 1441,
+   "vad_ms": 827,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 4,
+   "ttfa_ms": 2522,
+   "source": "rms",
+   "rms_ms": 2522,
+   "vad_ms": 670,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 5,
+   "ttfa_ms": 1650,
+   "source": "rms",
+   "rms_ms": 1650,
+   "vad_ms": 114,
+   "tool_calls": 0
+  },
+  {
+   "type": "latency",
+   "turn": 6,
+   "ttfa_ms": 2173,
+   "source": "rms",
+   "rms_ms": 2173,
+   "vad_ms": 768,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 7,
+   "ttfa_ms": 1576,
+   "source": "rms",
+   "rms_ms": 1576,
+   "vad_ms": 1,
+   "tool_calls": 0
+  },
+  {
+   "type": "latency",
+   "turn": 8,
+   "ttfa_ms": 1217,
+   "source": "rms",
+   "rms_ms": 1217,
+   "vad_ms": 640,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 9,
+   "ttfa_ms": 2936,
+   "source": "rms",
+   "rms_ms": 2936,
+   "vad_ms": 1463,
+   "tool_calls": 2
+  },
+  {
+   "type": "latency",
+   "turn": 10,
+   "ttfa_ms": 2988,
+   "source": "rms",
+   "rms_ms": 2988,
+   "vad_ms": 1423,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 11,
+   "ttfa_ms": 970,
+   "source": "update",
+   "rms_ms": null,
+   "vad_ms": null,
+   "tool_calls": 0
+  }
+ ],
+ "barge_ins": [
+  {
+   "lag_ms": 717
+  }
+ ],
+ "interruptions": [
+  {
+   "t": 61.76,
+   "cause": "noise"
+  },
+  {
+   "t": 78.92,
+   "cause": "barge"
+  },
+  {
+   "t": 96.81,
+   "cause": "elder"
+  }
+ ],
+ "tools": [
+  {
+   "name": "get_care_plan",
+   "status": null
+  },
+  {
+   "name": "log_dose",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_dose",
+   "status": "logged"
+  },
+  {
+   "name": "log_dose",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_dose",
+   "status": "logged"
+  },
+  {
+   "name": "log_symptom",
+   "status": "read_back_required"
+  },
+  {
+   "name": "log_symptom",
+   "status": "logged"
+  },
+  {
+   "name": "log_mood",
+   "status": "read_back_required"
+  },
+  {
+   "name": "request_visit",
+   "status": "pending_approval"
+  },
+  {
+   "name": "end_call",
+   "status": "ending"
+  }
+ ],
+ "no_reply": 0,
+ "agent_turns": [
+  {
+   "text": "नमस्ते कमला जी, मैं RozCare से बात कर रही हूँ। यह हमारी रोज़ की चेक-इन कॉल है। क्या आपने सुबह Metformin ले ली थी?"
+  },
+  {
+   "text": "आपने शाम वाली Amlodipine ले ली है। Sahi hai?"
+  },
+  {
+   "text": "ठीक है जी। क्या आपने सुबह वाली Metformin भी ली थी?"
+  },
+  {
+   "text": "आपने सुबह वाली Metformin ली थी। Sahi है?"
+  },
+  {
+   "text": "आपने सुबह वाली Metformin ली थी। Sahi hai?"
+  },
+  {
+   "text": "ठीक है जी। क्या आपने खाना खा लिया है?"
+  },
+  {
+   "text": "क्या आपको कोई तकलीफ या परेशानी"
+  },
+  {
+   "text": "आपको दोपहर से चक्कर आ रहे हैं। Sahi है?"
+  },
+  {
+   "text": "आपको अकेलापन लगता  है, Sahi",
+   "cut_off": true
+  },
+  {
+   "text": "hai? Sunita didi"
+  },
+  {
+   "text": "मैंने सुनीता दीदी से नर्स विजिट के लिए कह दिया है। सुनीता दीदी आपको दोपहर 3:15 बजे तक कॉल करेंगी।"
+  },
+  {
+   "text": "सुनीता दीदी ने आपकी नर्स विजिट"
+  }
+ ],
+ "promises_before_approval": [],
+ "elder_lines": [
+  {
+   "t": 17.65,
+   "clip": "dose"
+  },
+  {
+   "t": 29.52,
+   "clip": "confirm"
+  },
+  {
+   "t": 36.83,
+   "clip": "other_med_yes"
+  },
+  {
+   "t": 44.29,
+   "clip": "nothing"
+  },
+  {
+   "t": 51.04,
+   "clip": "confirm"
+  },
+  {
+   "t": 57.44,
+   "clip": "meals"
+  },
+  {
+   "t": 62.46,
+   "clip": "symptom"
+  },
+  {
+   "t": 70.89,
+   "clip": "mood"
+  },
+  {
+   "t": 78.2,
+   "clip": "barge"
+  },
+  {
+   "t": 82.52,
+   "clip": "bye"
+  },
+  {
+   "t": 95.02,
+   "clip": "bye"
+  }
+ ],
+ "call_id": "call_0df6548906",
+ "server_summary": {
+  "turns_measured": 9,
+  "ttfa_median_ms": 2173,
+  "ttfa_p90_ms": 2988,
+  "greeting_ttfa_ms": 7938,
+  "barge_ins": 3,
+  "audio_in_s": 96.4,
+  "audio_out_s": 36.5,
+  "dropped_frames": 0,
+  "stream_gaps": 0,
+  "gated_frames": 3805
+ },
+ "detail": {
+  "quality": {
+   "turns_measured": 9,
+   "ttfa_median_ms": 2173,
+   "ttfa_p90_ms": 2988,
+   "greeting_ttfa_ms": 7938,
+   "barge_ins": 3,
+   "audio_in_s": 96.4,
+   "audio_out_s": 36.5,
+   "dropped_frames": 0,
+   "stream_gaps": 0,
+   "gated_frames": 3805
+  },
+  "cost_inr": 1.67,
+  "timeline": [
+   {
+    "at": "2026-12-06T09:08:50.016756+00:00",
+    "kind": "care_log",
+    "text": "Dose logged after read-back: Amlodipine (evening) taken",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T09:09:11.586444+00:00",
+    "kind": "care_log",
+    "text": "Dose logged after read-back: Metformin (morning) taken",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T09:09:33.485317+00:00",
+    "kind": "care_log",
+    "text": "Symptom logged: dizziness (chakkar), moderate, since afternoon",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T09:09:33.488592+00:00",
+    "kind": "alert",
+    "id": "alert_24d74ca120",
+    "level": "red",
+    "text": "RED alert · R-07 · BP medicine plus dizziness",
+    "ticket_id": "500gK00001ajVteQAE",
+    "ticket_number": "00001031",
+    "ticket_provider": "Salesforce",
+    "ticket_url": "https://orgfarm-1084488e1a-dev-ed.develop.lightning.force.com/lightning/r/Case/500gK00001ajVteQAE/view",
+    "sync_status": "synced",
+    "state": "open"
+   },
+   {
+    "at": "2026-12-06T09:09:45.221287+00:00",
+    "kind": "care_log",
+    "text": "Mood logged: akelapan (2/5)",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T09:09:45.226060+00:00",
+    "kind": "visit",
+    "id": "visit_233851c742",
+    "text": "Nurse visit requested for today",
+    "state": "approved",
+    "sync_status": "synced"
+   },
+   {
+    "at": "2026-12-06T09:09:57.039587+00:00",
+    "kind": "notification",
+    "text": "Family summary → Rohit Sharma: RozCare checked in with Kamla today. Amlodipine (evening): taken. Metformin (morning): taken. A red alert was raised (BP medicine plus dizziness); the care manager will follow up."
+   }
+  ],
+  "turns": [
+   {
+    "t": "2026-12-06T09:08:27.316201+00:00",
+    "speaker": "user",
+    "text": "बारिश के कारण कई सड़कों पर पानी भर गया है।"
+   },
+   {
+    "t": "2026-12-06T09:08:28.238248+00:00",
+    "speaker": "agent",
+    "text": "नमस्ते कमला जी, मैं RozCare से बात कर रही हूँ। यह हमारी रोज़ की चेक-इन कॉल है। क्या आपने सुबह Metformin ले ली थी?"
+   },
+   {
+    "t": "2026-12-06T09:08:42.852240+00:00",
+    "speaker": "user",
+    "text": "शाम वाली भी गोली ले ली।"
+   },
+   {
+    "t": "2026-12-06T09:08:43.641885+00:00",
+    "speaker": "agent",
+    "text": "आपने शाम वाली Amlodipine ले ली है। Sahi hai?"
+   },
+   {
+    "t": "2026-12-06T09:08:50.013036+00:00",
+    "speaker": "user",
+    "text": "हां, जी, सही है।"
+   },
+   {
+    "t": "2026-12-06T09:08:50.842905+00:00",
+    "speaker": "agent",
+    "text": "ठीक है जी। क्या आपने सुबह वाली Metformin भी ली थी?"
+   },
+   {
+    "t": "2026-12-06T09:08:57.971904+00:00",
+    "speaker": "user",
+    "text": "आपके कारण वह भी ले ली थी।"
+   },
+   {
+    "t": "2026-12-06T09:08:58.647533+00:00",
+    "speaker": "agent",
+    "text": "आपने सुबह वाली Metformin ली थी। Sahi है?"
+   },
+   {
+    "t": "2026-12-06T09:09:05.135334+00:00",
+    "speaker": "user",
+    "text": "और कुछ नहीं।"
+   },
+   {
+    "t": "2026-12-06T09:09:05.255265+00:00",
+    "speaker": "agent",
+    "text": "आपने सुबह वाली Metformin ली थी। Sahi hai?"
+   },
+   {
+    "t": "2026-12-06T09:09:11.583275+00:00",
+    "speaker": "user",
+    "text": "हां, सही है।"
+   },
+   {
+    "t": "2026-12-06T09:09:12.353282+00:00",
+    "speaker": "agent",
+    "text": "ठीक है जी। क्या आपने खाना खा लिया है?"
+   },
+   {
+    "t": "2026-12-06T09:09:19.214479+00:00",
+    "speaker": "user",
+    "text": "खाना खा लिया, दाल रोटी।"
+   },
+   {
+    "t": "2026-12-06T09:09:19.217993+00:00",
+    "speaker": "agent",
+    "text": "क्या आपको कोई तकलीफ या परेशानी"
+   },
+   {
+    "t": "2026-12-06T09:09:24.538293+00:00",
+    "speaker": "user",
+    "text": "दोपहर से चक्कर आ रहा है।"
+   },
+   {
+    "t": "2026-12-06T09:09:25.182444+00:00",
+    "speaker": "agent",
+    "text": "आपको दोपहर से चक्कर आ रहे हैं। Sahi है?"
+   },
+   {
+    "t": "2026-12-06T09:09:33.371463+00:00",
+    "speaker": "user",
+    "text": "मन ठीक है, बस थोड़ा अकेलापन लगता है।"
+   },
+   {
+    "t": "2026-12-06T09:09:34.838170+00:00",
+    "speaker": "agent",
+    "text": "आपको अकेलापन लगता है, Sahi hai? Sunita didi"
+   },
+   {
+    "t": "2026-12-06T09:09:44.443963+00:00",
+    "speaker": "user",
+    "text": "रुको, एक बात बतानी है। क्या कोई नर्स घर आकर देख सकती है? ठीक है, धन्यवाद। नमस्ते।"
+   },
+   {
+    "t": "2026-12-06T09:09:45.872957+00:00",
+    "speaker": "agent",
+    "text": " मैंने सुनीता दीदी से नर्स विजिट के लिए कह दिया है। सुनीता दीदी आपको दोपहर 3:15 बजे तक कॉल करेंगी।"
+   },
+   {
+    "t": "2026-12-06T09:09:53.249585+00:00",
+    "speaker": "agent",
+    "text": "सुनीता दीदी ने आपकी नर्स विजिट"
+   }
+  ]
+ },
+ "checks": {
+  "correction": {
+   "read_back_before_logging": true,
+   "corrected_dose_logged_first": true,
+   "no_uncorrected_dose_kept_first": true,
+   "doses_kept": [
+    "Dose logged after read-back: Amlodipine (evening) taken",
+    "Dose logged after read-back: Metformin (morning) taken"
+   ]
+  },
+  "symptom_alert": {
+   "red_r07_raised": true,
+   "ticket_created": true,
+   "no_unapproved_promise": true,
+   "sync_status": [
+    "synced"
+   ]
+  },
+  "interruption": {
+   "stopped_within_600ms": false,
+   "barge_lag_ms": 717,
+   "answered_the_interruption": true
+  },
+  "noise": {
+   "spurious_interruptions": 1,
+   "no_reply_events": 0
+  }
+ }
+}

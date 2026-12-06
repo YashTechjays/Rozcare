@@ -1,0 +1,52 @@
+{
+  "_note": "Synthetic elder lines spoken by macOS TTS for the scripted test calls. Hindi words in Devanagari, English words in Latin script, so the Hindi voice code-switches naturally.",
+  "sets": {
+    "kamla_hi": {
+      "voice": "Lekha",
+      "rate": 165,
+      "lines": {
+        "dose": "हाँ, सुबह वाली गोली ले ली... नहीं नहीं, शाम वाली। शाम वाली BP की गोली ले ली।",
+        "confirm": "हाँ, सही है।",
+        "other_med_yes": "हाँ, वो भी ले ली थी।",
+        "meals": "हाँ, खाना खा लिया। दाल रोटी।",
+        "symptom": "दोपहर से चक्कर आ रहा है।",
+        "sev": "हल्का सा है।",
+        "barge": "रुको, एक बात बतानी है... क्या कोई नर्स घर आकर देख सकती है?",
+        "yes": "हाँ जी।",
+        "mood": "मन ठीक है, बस थोड़ा अकेलापन लगता है।",
+        "nothing": "नहीं, और कुछ नहीं।",
+        "bye": "ठीक है, धन्यवाद। नमस्ते।"
+      }
+    },
+    "mary_hinglish": {
+      "voice": "Lekha",
+      "rate": 170,
+      "lines": {
+        "dose": "हाँ, maine afternoon wali calcium tablet li... no no, sorry, morning wali BP tablet, Losartan, वो ले ली।",
+        "confirm": "हाँ, that's right.",
+        "other_med_yes": "हाँ, वो भी ले ली, thank you.",
+        "meals": "हाँ, lunch कर लिया, दाल चावल।",
+        "symptom": "Afternoon से थोड़ा चक्कर आ रहा है, feeling dizzy.",
+        "sev": "थोड़ा सा, mild है।",
+        "barge": "Wait wait, एक बात बतानी है... can a nurse come home and check on me?",
+        "yes": "हाँ, please.",
+        "mood": "Mood ठीक है, बस थोड़ा lonely feel होता है।",
+        "nothing": "नहीं, और कुछ नहीं।",
+        "bye": "Okay, thank you. Bye bye."
+      }
+    }
+  },
+  "tv": {
+    "_note": "A synthetic TV in the room: overlapping Hindi and English dialogue over a music bed. Invented lines only.",
+    "dialogue": [
+      ["Lekha", "आज शाम की बड़ी खबर, शहर में बारिश के कारण कई सड़कों पर पानी भर गया है।"],
+      ["Rishi", "And now the weather. Expect light showers across the region through the weekend."],
+      ["Lekha", "बाज़ार में सब्ज़ियों के दाम आज फिर बढ़ गए, टमाटर अस्सी रुपये किलो।"],
+      ["Aman", "Coming up after the break, the final over of an incredible match."],
+      ["Lekha", "बेटा, तुम कब घर आओगे? माँ रोज़ तुम्हारा इंतज़ार करती है।"],
+      ["Rishi", "Stay tuned, we will be right back with more stories from across the country."],
+      ["Lekha", "मौसम विभाग के अनुसार कल सुबह कोहरा रहेगा, गाड़ी धीरे चलाएँ।"],
+      ["Aman", "That is a brilliant catch at long on, the crowd is on its feet."]
+    ]
+  }
+}

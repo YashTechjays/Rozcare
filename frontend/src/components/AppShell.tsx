@@ -112,9 +112,9 @@ function Sidebar({ config }: { config: AppConfig | null }) {
           <p className="px-3 pb-1 text-[10.5px] font-semibold tracking-[0.16em] text-white/30 uppercase">Systems</p>
           <StatusRow ok label={config.live_model} hint="Gemini Live on Vertex AI" />
           <StatusRow
-            ok={config.freshdesk_enabled}
-            label={config.freshdesk_enabled ? `Freshdesk · ${config.freshdesk_domain}` : 'Freshdesk not configured'}
-            hint="Ticketing"
+            ok={config.ticketing_enabled ?? config.freshdesk_enabled}
+            label={config.ticketing_label ?? (config.freshdesk_enabled ? `Freshdesk · ${config.freshdesk_domain}` : 'Freshdesk not configured')}
+            hint="CRM / ticketing"
           />
         </div>
       )}

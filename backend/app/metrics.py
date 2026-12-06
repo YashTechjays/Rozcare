@@ -4,7 +4,15 @@ TTFA = time from the end of the user's speech to the first audio chunk of the ag
 measured at the gateway. Two end-of-speech estimates are tracked per turn:
 
 - ``rms``: the last uplink frame whose PCM16 RMS was above a threshold (what the user perceives
-  as "I stopped talking"; includes the Live API's end-of-speech silence wait).
+  as "I stopped talking"; includes the Live API's end-of-speech silence wait). The threshold
+  adapts to background noise: a frame counts as speech only if it is above both the fixed floor
+  and ``NOISE_MARGIN`` times the background level, so a TV playing in the room does not keep
+  the elder "talking" forever (which would turn every reply into an unmeasured overlap).
+  Background = min(median, 5 x 10th percentile) of the last 10 s of frame levels. With a TV on,
+  the median is the TV's typical level (its dialogue swings far above its quiet moments, so a
+  minimum would be too low). When the elder does most of the talking, the median would be
+  their own voice; the pauses between their sentences keep the 10th percentile low, and the
+  min() keeps the background estimate (and the noise gate) off them.
 - ``vad``: arrival of the Live API's own ``voice_activity`` ACTIVITY_END message, when the server
   sends one (excludes the silence wait, so it is always a lower bound).
 
@@ -19,6 +27,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
@@ -31,6 +40,18 @@ MAX_TURN_GAP_S = 15.0
 # Model audio this soon after the elder's last voiced frame means they were talking over each
 # other, not a reply: recorded as "overlap" and kept out of the median / p90.
 OVERLAP_MS = 200
+
+# Speech must be this many times louder than the background level (about 14 dB). Tuned on
+# synthetic TV (dialogue over music) through a simulated phone line: at 5x, TV leaks through
+# for ~2% of the time while 80-95% of the elder's speech frames at 15-20 dB SNR count as speech.
+NOISE_MARGIN = 5.0
+# Background level over the last 10 s (500 frames of 20 ms): min(median, BACKGROUND_LOW_FACTOR
+# x 10th percentile). For TV the two are about equal; for an elder talking up to ~90% of the
+# time in a quiet room the 10th percentile (their pauses) stays near zero. Simulated: a quiet
+# elder talking 79% of the time keeps 100% of their frames through the gate (median: 23%).
+BACKGROUND_WINDOW = 500
+BACKGROUND_LOW_FACTOR = 5.0
+NOISE_WARMUP_FRAMES = 25  # no background estimate before 0.5 s of audio
 
 
 def pcm16_rms(frame: bytes) -> float:
@@ -74,6 +95,10 @@ class TurnTimer:
     audio_in_bytes: int = 0
     audio_out_bytes: int = 0
 
+    background_rms: float = 0.0  # see BACKGROUND_WINDOW
+    last_frame_voiced: bool = False
+    _recent: deque[float] = field(default_factory=lambda: deque(maxlen=BACKGROUND_WINDOW))
+
     _last_voiced: float | None = None
     _vad_end: float | None = None
     _kickoff: float | None = None
@@ -87,9 +112,16 @@ class TurnTimer:
         """Count one mic frame; returns its RMS (callers may log it)."""
         self.audio_in_bytes += len(frame)
         rms = pcm16_rms(frame)
-        if rms >= self.rms_threshold:
+        self.last_frame_voiced = rms >= self.speech_threshold
+        if self.last_frame_voiced:
             self._last_voiced = self.clock()
+        self._track_noise(rms)
         return rms
+
+    @property
+    def speech_threshold(self) -> float:
+        """RMS a frame must reach to count as speech, given the current background noise."""
+        return max(self.rms_threshold, self.background_rms * NOISE_MARGIN)
 
     def on_user_activity_end(self) -> None:
         self._vad_end = self.clock()
@@ -162,6 +194,12 @@ class TurnTimer:
         if ttfa_ms < OVERLAP_MS:
             source = "overlap"
         return TurnRecord(turn, ttfa_ms=ttfa_ms, source=source, rms_ms=rms_ms, vad_ms=vad_ms)
+
+    def _track_noise(self, rms: float) -> None:
+        self._recent.append(rms)
+        if len(self._recent) >= NOISE_WARMUP_FRAMES:
+            p10, p50 = np.percentile(self._recent, [10, 50], method="lower")
+            self.background_rms = float(min(p50, BACKGROUND_LOW_FACTOR * p10))
 
     def _elapsed_ms(self, t: float | None, now: float) -> int | None:
         if t is None or t <= self._boundary or now - t > MAX_TURN_GAP_S:

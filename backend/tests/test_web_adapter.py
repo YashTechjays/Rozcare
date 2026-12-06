@@ -151,3 +151,26 @@ def test_call_trace_can_be_turned_off(fake_live: FakeLive, monkeypatch) -> None:
             ws.receive_text()
             ws.send_text(json.dumps({"type": "end"}))
         assert client.get(f"/api/calls/{call['id']}").json()["trace"] == {}
+
+
+def test_pstn_line_carries_8khz_audio_both_ways(fake_live: FakeLive) -> None:
+    with TestClient(app) as client:
+        call = client.post("/api/calls", json={"elder_id": "kamla"}).json()
+        with client.websocket_connect(f"/ws/call/{call['id']}?line=pstn") as ws:
+            assert json.loads(ws.receive_text())["type"] == "ready"
+            assert json.loads(ws.receive_text())["type"] == "latency"
+            # 480 samples at 24 kHz reach the phone side as 160 samples at 8 kHz
+            assert len(ws.receive_bytes()) == len(AGENT_AUDIO) // 3
+            assert json.loads(ws.receive_text())["type"] == "transcript"
+            assert json.loads(ws.receive_text())["type"] == "turn_complete"
+            ws.send_bytes(b"\x00\x10" * 160)  # 20 ms at 8 kHz
+            ws.send_text(json.dumps({"type": "end"}))
+            assert json.loads(ws.receive_text())["type"] == "closed"
+
+        trace = client.get(client.get(f"/api/calls/{call['id']}").json()["trace"]["trace"]).text
+        connected = next(json.loads(r) for r in trace.splitlines() if '"caller_connected"' in r)
+        assert connected["line"] == "pstn"
+
+    # the 20 ms phone frame reached Gemini as 20 ms at 16 kHz
+    audio = [s["audio"] for s in fake_live.sent if "audio" in s]
+    assert len(audio[0].data) == 640 and "16000" in audio[0].mime_type

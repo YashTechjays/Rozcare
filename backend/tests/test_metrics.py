@@ -161,3 +161,39 @@ def test_talking_over_each_other_is_not_counted_as_a_reply() -> None:
     record = timer.on_model_audio(REPLY)
     assert record is not None and record.source == "overlap"
     assert timer.summary()["turns_measured"] == 0
+
+
+def noisy(level: int, n: int = 320, seed: int = 0) -> bytes:
+    """Gaussian background noise with the given RMS."""
+    rng = np.random.default_rng(seed)
+    return np.clip(rng.normal(0, level, n), -32768, 32767).astype("<i2").tobytes()
+
+
+def test_background_noise_does_not_count_as_speech() -> None:
+    timer, clock = make_timer()
+    for i in range(100):  # 2 s of a TV at RMS ~900: above the fixed 500 threshold
+        timer.on_user_audio(noisy(900, seed=i))
+        clock.advance(0.02)
+    assert not timer.last_frame_voiced
+    assert timer.speech_threshold > 4000  # 5x the TV's median level
+    for _ in range(25):  # the elder speaks well above the TV
+        timer.on_user_audio(tone(8000))
+        clock.advance(0.02)
+    assert timer.last_frame_voiced
+    end_of_speech = clock.t
+    for i in range(40):  # TV again: must not move the end of speech
+        timer.on_user_audio(noisy(900, seed=200 + i))
+        clock.advance(0.02)
+    record = timer.on_model_audio(REPLY)
+    assert record is not None and record.source == "rms"
+    assert record.ttfa_ms == round((clock.t - end_of_speech + 0.02) * 1000)
+
+
+def test_quiet_room_keeps_the_fixed_threshold() -> None:
+    timer, clock = make_timer()
+    for i in range(100):
+        timer.on_user_audio(noisy(20, seed=i))
+        clock.advance(0.02)
+    assert timer.speech_threshold == 500
+    timer.on_user_audio(tone(600))
+    assert timer.last_frame_voiced

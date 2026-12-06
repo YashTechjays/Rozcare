@@ -405,3 +405,72 @@ async def test_latest_answer_counts_after_a_second_read_back(ctx) -> None:
         ]
     )
     assert (await tools.dispatch(ctx, "log_dose", DOSE))["status"] == "logged"
+
+
+async def test_alert_and_visit_sync_to_salesforce(ctx) -> None:
+    from app.integrations.salesforce import SalesforceClient
+
+    calls: list[tuple[str, str, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/services/oauth2/token":
+            return httpx.Response(
+                200, json={"access_token": "t", "instance_url": "https://sf.test"}
+            )
+        body = json.loads(request.content) if request.content else {}
+        calls.append((request.method, request.url.path, body))
+        if request.method == "POST" and request.url.path.endswith("/sobjects/Case"):
+            return httpx.Response(201, json={"id": "500AA"})
+        if request.method == "GET":
+            return httpx.Response(200, json={"CaseNumber": "00001042"})
+        return httpx.Response(201 if request.method == "POST" else 204, json={})
+
+    ctx.freshdesk = SalesforceClient(
+        "https://sf.test", "id", "s", transport=httpx.MockTransport(handler)
+    )
+    await confirmed(
+        ctx,
+        "log_dose",
+        {"medicine": "Amlodipine", "taken": True, "time": "evening", "elder_confirmed": True},
+    )
+    await confirmed(
+        ctx,
+        "log_symptom",
+        {"symptom": "chakkar", "since": "afternoon", "severity": "mild", "elder_confirmed": True},
+    )
+    alert = await tools.dispatch(ctx, "raise_alert", {"level": "red", "reason": "dizzy"})
+    await tools.dispatch(ctx, "request_visit", {"kind": "nurse visit", "proposed_time": "today"})
+    await background.drain()
+
+    stored = await ctx.store.get_alert(alert["alert_id"])
+    assert stored["freshdesk_ticket_id"] == "500AA" and stored["ticket_number"] == "00001042"
+    assert stored["sync_status"] == "synced"
+    case = calls[0][2]
+    assert case["Subject"] == "[RED] Kamla Sharma — BP medicine plus dizziness"
+    assert case["Priority"] == "High" and case["Status"] == "New"
+    # the visit request lands as an internal comment, and the Case waits for the care manager
+    assert ("POST", "/services/data/v62.0/sobjects/CaseComment") in [(m, p) for m, p, _ in calls]
+    assert ("PATCH", "/services/data/v62.0/sobjects/Case/500AA", {"Status": "Escalated"}) in calls
+
+
+def test_ticket_client_follows_settings(monkeypatch) -> None:
+    from app.config import get_settings
+    from app.integrations.ticket_sync import get_ticket_client
+
+    for env, provider in (
+        ({"SALESFORCE_INSTANCE_URL": "https://x.my.salesforce.com", "SALESFORCE_CLIENT_ID": "c",
+          "SALESFORCE_CLIENT_SECRET": "s"}, "Salesforce"),
+        ({"SALESFORCE_INSTANCE_URL": "https://x.my.salesforce.com", "SALESFORCE_CLIENT_ID": "c",
+          "TICKETING_PROVIDER": "freshdesk"}, "Freshdesk"),
+        ({"SALESFORCE_INSTANCE_URL": "", "SALESFORCE_CLIENT_ID": ""}, "Freshdesk"),
+    ):  # fmt: skip
+        for key in ("SALESFORCE_INSTANCE_URL", "SALESFORCE_CLIENT_ID", "SALESFORCE_CLIENT_SECRET",
+                    "TICKETING_PROVIDER"):  # fmt: skip
+            monkeypatch.setenv(key, "")  # blank, not unset: a developer's .env must not leak in
+        for key, value in env.items():
+            monkeypatch.setenv(key, value)
+        get_settings.cache_clear()
+        get_ticket_client.cache_clear()
+        assert get_ticket_client().provider == provider
+    get_settings.cache_clear()
+    get_ticket_client.cache_clear()

@@ -36,3 +36,7 @@ firestore-debug.log
 # Local data (memory store) and debug logs / call traces (contain audio + transcripts)
 backend/.data/
 backend/logs/
+
+# Scripted test caller: generated audio and per-run recordings
+scripts/test_caller/.audio/
+scripts/test_caller/recordings/

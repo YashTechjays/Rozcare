@@ -182,7 +182,10 @@ def test_connection_error_is_reported_to_client() -> None:
 def test_live_config_options() -> None:
     base = build_live_config(Settings(_env_file=None), "hi")
     assert base.speech_config is None
-    assert base.realtime_input_config is None
+    # defaults: low start sensitivity + 300 ms prefix (TV bursts must not cut the agent off)
+    base_vad = base.realtime_input_config.automatic_activity_detection
+    assert base_vad.prefix_padding_ms == 300
+    assert base_vad.silence_duration_ms is None
     assert base.input_audio_transcription is not None
     assert "Hindi" in str(base.system_instruction)
 
@@ -466,3 +469,43 @@ def test_a_long_pause_inside_one_reply_is_logged_as_a_stream_gap(monkeypatch) ->
     asyncio.run(asyncio.wait_for(session.run(), timeout=5))
     assert session.stream_gaps == 1
     assert events[-1]["summary"]["stream_gaps"] == 1
+
+
+def test_transcript_markup_is_stripped() -> None:
+    from app.live.session import _TRANSCRIPT_MARKUP
+
+    for raw, clean in [
+        ("Sahi hai? <no speech detected>", "Sahi hai? "),
+        ("<speaker:default>Namaste", "Namaste"),
+        ("Theek hai {{pause}} ji", "Theek hai  ji"),
+        ("<no speech detected>\n", "\n"),
+        ("BP 120/80 hai", "BP 120/80 hai"),
+    ]:
+        assert _TRANSCRIPT_MARKUP.sub("", raw) == clean
+
+
+def test_live_config_vad_sensitivity_from_settings() -> None:
+    from google.genai import types
+
+    from app.config import Settings
+    from app.live.session import build_live_config
+
+    plain = build_live_config(
+        Settings(live_vad_start_sensitivity="", live_vad_prefix_padding_ms=0),
+        "hi",
+        system_prompt="x",
+    )
+    assert plain.realtime_input_config is None
+    tuned = build_live_config(
+        Settings(
+            live_vad_start_sensitivity="low",
+            live_vad_end_sensitivity="high",
+            live_vad_prefix_padding_ms=300,
+        ),
+        "hi",
+        system_prompt="x",
+    )
+    vad = tuned.realtime_input_config.automatic_activity_detection
+    assert vad.start_of_speech_sensitivity == types.StartSensitivity.START_SENSITIVITY_LOW
+    assert vad.end_of_speech_sensitivity == types.EndSensitivity.END_SENSITIVITY_HIGH
+    assert vad.prefix_padding_ms == 300

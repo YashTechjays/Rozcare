@@ -11,14 +11,21 @@ from typing import Any
 
 import httpx
 
+from app.integrations.ticketing import (  # noqa: F401 - re-exported for callers and tests
+    PRIORITY,
+    STATUS_CLOSED,
+    STATUS_OPEN,
+    STATUS_PENDING,
+    STATUS_RESOLVED,
+    TicketingError,
+)
+
 log = logging.getLogger("rozcare.freshdesk")
 
-PRIORITY = {"low": 1, "medium": 2, "amber": 3, "red": 4}  # 3 = high, 4 = urgent
-STATUS_OPEN, STATUS_PENDING, STATUS_RESOLVED, STATUS_CLOSED = 2, 3, 4, 5
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
-class FreshdeskError(RuntimeError):
+class FreshdeskError(TicketingError):
     pass
 
 
@@ -28,6 +35,8 @@ def normalize_domain(domain: str) -> str:
 
 
 class FreshdeskClient:
+    provider = "Freshdesk"
+
     def __init__(
         self,
         domain: str,
@@ -48,6 +57,10 @@ class FreshdeskClient:
     @property
     def enabled(self) -> bool:
         return bool(self.domain and self._api_key)
+
+    @property
+    def label(self) -> str:
+        return f"Freshdesk · {self.domain}" if self.enabled else "Freshdesk not configured"
 
     def ticket_url(self, ticket_id: int | None) -> str | None:
         if not (self.domain and ticket_id):

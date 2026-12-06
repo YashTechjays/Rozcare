@@ -27,8 +27,8 @@ from app.background import spawn
 from app.config import Settings
 from app.events import bus
 from app.integrations import ticket_sync
-from app.integrations.freshdesk import FreshdeskClient
 from app.integrations.notify import notify_family as record_family_notification
+from app.integrations.ticketing import TicketClient
 from app.store import Store
 
 log = logging.getLogger("rozcare.tools")
@@ -68,7 +68,7 @@ class Staged:
 @dataclass
 class ToolContext:
     store: Store
-    freshdesk: FreshdeskClient
+    freshdesk: TicketClient  # the ticketing client (Salesforce or Freshdesk)
     settings: Settings
     elder: dict[str, Any]
     call_id: str

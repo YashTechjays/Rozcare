@@ -22,6 +22,7 @@ from google.genai import types
 
 from app.calltrace import NullTrace, Trace
 from app.config import Settings, get_settings
+from app.live.noise_gate import NoiseGate
 from app.live.prompts import KICKOFF_TEXT, build_system_prompt
 from app.live.tool_specs import live_tools
 from app.metrics import TurnTimer
@@ -42,8 +43,17 @@ _STREAM_END = b""  # queue sentinel: tell the Live API the mic stream paused (mu
 HANGUP_FALLBACK_S = 20.0
 
 LANGUAGE_CODES = {"hi": "hi-IN", "en": "en-US"}
-# markup the model sometimes leaks into its transcript, e.g. "<speaker:default>" or "{{pause}}"
-_TRANSCRIPT_MARKUP = re.compile(r"<speaker:[^>]*>|\{\{[^}]*\}\}")
+_START_SENSITIVITY = {
+    "low": types.StartSensitivity.START_SENSITIVITY_LOW,
+    "high": types.StartSensitivity.START_SENSITIVITY_HIGH,
+}
+_END_SENSITIVITY = {
+    "low": types.EndSensitivity.END_SENSITIVITY_LOW,
+    "high": types.EndSensitivity.END_SENSITIVITY_HIGH,
+}
+# Markup the model sometimes leaks into its transcript, e.g. "<speaker:default>",
+# "<no speech detected>" or "{{pause}}". Spoken words never contain angle brackets or braces.
+_TRANSCRIPT_MARKUP = re.compile(r"<[^<>\n]{1,40}>|\{\{[^}]*\}\}")
 # A spoken farewell ends the call even if the model forgot end_call (it does, sometimes).
 FAREWELL = re.compile(
     r"\b(alvida|goodbye|good bye|bye[- ]bye|khuda hafiz|(call|phone) (rakhti|rakh rahi|khatam))\b"
@@ -118,13 +128,20 @@ def build_live_config(
         if voice or language_code
         else None
     )
+    vad: dict[str, Any] = {}
+    if settings.live_vad_silence_ms > 0:
+        vad["silence_duration_ms"] = settings.live_vad_silence_ms
+    if settings.live_vad_prefix_padding_ms > 0:
+        vad["prefix_padding_ms"] = settings.live_vad_prefix_padding_ms
+    if start := _START_SENSITIVITY.get(settings.live_vad_start_sensitivity.lower()):
+        vad["start_of_speech_sensitivity"] = start
+    if end := _END_SENSITIVITY.get(settings.live_vad_end_sensitivity.lower()):
+        vad["end_of_speech_sensitivity"] = end
     realtime_input = (
         types.RealtimeInputConfig(
-            automatic_activity_detection=types.AutomaticActivityDetection(
-                silence_duration_ms=settings.live_vad_silence_ms
-            )
+            automatic_activity_detection=types.AutomaticActivityDetection(**vad)
         )
-        if settings.live_vad_silence_ms > 0
+        if vad
         else None
     )
     return types.LiveConnectConfig(
@@ -171,6 +188,13 @@ class CallSession:
         self._settings = settings or get_settings()
         self._connector = connector
         self.timer = TurnTimer(rms_threshold=self._settings.vad_rms_threshold)
+        self.gate = (
+            NoiseGate(
+                self._settings.noise_gate_attenuation_db, self._settings.noise_gate_hangover_ms
+            )
+            if self._settings.noise_gate
+            else None
+        )
         self._system_prompt = system_prompt
         self._tool_runner = tool_runner
         self.transcript: list[dict[str, str]] = []
@@ -205,7 +229,9 @@ class CallSession:
         if self._closed.is_set() or self._muted or not frame or self._live is None:
             return  # before the Live connection is up there is nobody to hear it
         rms = self.timer.on_user_audio(frame)
-        self.trace.caller_audio(frame, rms, rms >= self.timer.rms_threshold)
+        self.trace.caller_audio(frame, rms, self.timer.last_frame_voiced)
+        if self.gate is not None:
+            frame = self.gate.process(frame, rms, self.timer.background_rms)
         self._enqueue(frame)
 
     def set_muted(self, muted: bool) -> None:
@@ -286,6 +312,7 @@ class CallSession:
             summary = self.timer.summary() | {
                 "dropped_frames": self.dropped_frames,
                 "stream_gaps": self.stream_gaps,
+                "gated_frames": self.gate.gated_frames if self.gate else 0,
             }
             self.summary = summary
             self._log("call_end", **summary)
