@@ -211,13 +211,33 @@ turn, and a skipped symptom check.
 elder's yes to "did you take your Losartan?" as the confirmation, although the answer contained a
 self-correction.
 
+**Reliability: 5 runs per condition** (40 calls on the deployed code, same setup):
+
+| Condition | Full story | R-07 + Salesforce Case | Barge-in median (range) | Barge-in ≤ 600 ms | Latency median |
+| --- | --- | --- | --- | --- | --- |
+| Hindi, browser, quiet | 3/5 | 3/5 | 497 ms (482–503) | 3/3 | 2.34 s |
+| Hinglish, browser, quiet | 5/5 | 5/5 | 541 ms (506–547) | 5/5 | 2.30 s |
+| Hindi, phone, quiet | 4/5 | 4/5 | 506 ms (487–523) | 4/4 | 2.28 s |
+| Hinglish, phone, quiet | 4/5 | 5/5 | 532 ms (507–550) | 5/5 | 2.23 s |
+| Hindi, browser, TV | 1/5 | 2/5 | 956 ms (583–1,330) | 1/2 | 2.34 s |
+| Hinglish, browser, TV | 4/5 | 4/5 | 625 ms (577–987) | 1/4 | 2.47 s |
+| Hindi, phone, TV | 5/5 | 5/5 | 884 ms (689–1,384) | 0/5 | 2.36 s |
+| Hinglish, phone, TV | 2/5 | 4/5 | 871 ms (658–1,705) | 0/4 | 2.38 s |
+
+**Totals: full story 28/40 (70%), R-07 + Case 32/40 (80%).** Barge-in is only tested once the
+symptom is logged, so its count per row can be below 5. In a quiet room every barge-in stopped
+within 0.55 s (17/17); under TV only 2 of 15 did, the rest took 0.66–1.7 s. Of the 8 calls without
+R-07, 7 never reached the dizziness: the agent did not ask about symptoms in a way the scripted
+elder answers (it folded the question into the meal question, or closed the call). That is the
+main open issue; the fix is a server check that refuses to end the call before symptoms are asked.
+
 **First-word latency** is measured at the caller, from the end of the elder's line to the first
 agent audio it hears. Turns that save an entry take longer, because each function call is a model
 round trip (our tools answer in under 5 ms). **Barge-in stop** is from the elder starting to talk
 over the agent to the agent's audio stopping.
 
 **What this shows, honestly:**
-- **7 of 8 calls raised R-07 and created the Salesforce Case**; the eighth never heard the
+- **One run per condition above; the 5-run table is the reliability figure.** 7 of 8 calls raised R-07 and created the Salesforce Case**; the eighth never heard the
   symptom (¹). No call promised a visit before the care manager approved; no TV cut-offs.
 - **Quiet room:** first-word latency median 2.1–2.4 s on both paths; barge-in stops in
   503–547 ms.
