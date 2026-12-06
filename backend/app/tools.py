@@ -79,6 +79,7 @@ class ToolContext:
     speech: Callable[[], list[tuple[str, str]]] = lambda: []
     staged: dict[str, Staged] = field(default_factory=dict)
     committed: dict[str, tuple[Any, ...]] = field(default_factory=dict)
+    end_nudged: bool = False  # end_call has already reminded the model of a skipped topic
 
     @property
     def manager_name(self) -> str:
@@ -259,6 +260,10 @@ async def ensure_alert(
     for alert in await ctx.store.list_alerts(call_id=ctx.call_id):
         if alert["rule_id"] == result.rule_id:
             return alert, False
+    # A later call the same day re-matches the same rule (e.g. this evening's BP dose plus the
+    # dizziness from this afternoon): keep the one open alert and ticket, do not raise a twin.
+    if (earlier := await _open_alert_today(ctx, result.rule_id)) is not None:
+        return earlier, False
     alert = await ctx.store.create_alert(
         {
             "elder_id": ctx.elder["id"],
@@ -270,11 +275,27 @@ async def ensure_alert(
             "agent_level": agent_level,
             "callback_by": _callback_time(ctx, result.level),
             "sync_status": "pending" if ctx.freshdesk.enabled else "disabled",
+            "created_at": ctx.now().isoformat(),  # same clock as "today" in the rules
         }
     )
     bus.publish("alert.created", call_id=ctx.call_id, alert=alert)
     ticket_sync.start_alert_ticket(ctx.store, ctx.freshdesk, alert["id"])
     return alert, True
+
+
+async def _open_alert_today(ctx: ToolContext, rule_id: str | None = None) -> dict[str, Any] | None:
+    """The elder's most recent alert still open from earlier today (optionally for one rule)."""
+    zone = ZoneInfo(ctx.settings.timezone)
+    today = ctx.now().astimezone(zone).date()
+    candidates = [
+        a
+        for a in await ctx.store.list_alerts(elder_id=ctx.elder["id"])
+        if a.get("state") == "open"
+        and (rule_id is None or a["rule_id"] == rule_id)
+        and a.get("created_at")
+        and datetime.fromisoformat(a["created_at"]).astimezone(zone).date() == today
+    ]
+    return max(candidates, key=lambda a: a["created_at"], default=None)
 
 
 async def _alert_news(ctx: ToolContext) -> dict[str, Any]:
@@ -296,11 +317,12 @@ async def _alert_news(ctx: ToolContext) -> dict[str, Any]:
 
 async def request_visit(ctx: ToolContext, kind: str, proposed_time: str) -> dict[str, Any]:
     alerts = await ctx.store.list_alerts(call_id=ctx.call_id)
+    alert = alerts[0] if alerts else await _open_alert_today(ctx)
     visit = await ctx.store.create_visit(
         {
             "elder_id": ctx.elder["id"],
             "call_id": ctx.call_id,
-            "alert_id": alerts[0]["id"] if alerts else None,
+            "alert_id": alert["id"] if alert else None,
             "kind": kind,
             "proposed_time": proposed_time,
             "sync_status": "pending" if ctx.freshdesk.enabled else "disabled",
@@ -325,9 +347,52 @@ async def notify_family(ctx: ToolContext, text: str) -> dict[str, Any]:
 
 
 async def end_call(ctx: ToolContext, summary: str) -> dict[str, Any]:
-    await ctx.store.update_call(ctx.call_id, summary=summary)
-    ctx.request_end(summary)
+    entries = await ctx.store.care_log_for_call(ctx.call_id)
+    alerts = await ctx.store.list_alerts(call_id=ctx.call_id)
+    if not ctx.end_nudged and not _elder_wants_to_stop(ctx):
+        emergency = any(a.get("rule_id") == "R-01" for a in alerts)
+        has_mood = any(e["type"] == "mood" and not e.get("undone") for e in entries)
+        if not has_mood and not emergency:
+            # Once per call: the model sometimes wraps up before asking about mood.
+            ctx.end_nudged = True
+            return {
+                "status": "not_yet",
+                "missing": ["mood"],
+                "say": "Before ending, ask how their mood is today (one short question), read "
+                "it back and log it with log_mood. Then call end_call again.",
+            }
+    stored = _with_alert_facts(summary, alerts)
+    await ctx.store.update_call(ctx.call_id, summary=stored)
+    ctx.request_end(stored)
     return {"status": "ending", "say": "Say a short, warm goodbye now."}
+
+
+# The elder is wrapping up: never hold them on the line for a skipped topic.
+_STOP_WORDS = re.compile(
+    r"\b(bye|goodbye|bas|that'?s all|nothing (else|more)|rakhti|rakhta|rakh(o|iye)|dhanyavaad|"
+    r"shukriya|thank you|aur kuch nahi|baad mein)\b|बस|धन्यवाद|रखती|अलविदा",
+    re.IGNORECASE,
+)
+# Alert levels come from the rules engine, never from the model's wording.
+_MODEL_ALERT_LEVEL = re.compile(r"\b(an?\s+)?(red|amber|green)\s+alert\b", re.IGNORECASE)
+
+
+def _elder_wants_to_stop(ctx: ToolContext) -> bool:
+    answer = _answer_now(ctx.speech(), 0)
+    return bool(answer and _STOP_WORDS.search(answer))
+
+
+def _with_alert_facts(summary: str, alerts: list[dict[str, Any]]) -> str:
+    """The saved summary states alert levels from the rules engine, not the model's words."""
+    text = _MODEL_ALERT_LEVEL.sub("an alert", summary.strip())
+    if not alerts:
+        return text
+    facts = "; ".join(
+        f"{a['level'].upper()} {a['rule_id']} ({a['reason']})"
+        + (f", callback by {a['callback_by']}" if a.get("callback_by") else "")
+        for a in alerts
+    )
+    return f"{text} Alerts from the rules engine: {facts}."
 
 
 WRITE_TOOLS = {"log_dose", "log_symptom", "log_mood"}
@@ -491,7 +556,10 @@ def _answer_verdict(answer: str) -> str:
 
 
 async def _log(ctx: ToolContext, kind: str, value: dict[str, Any]) -> dict[str, Any]:
-    entry = await ctx.store.add_care_log(ctx.elder["id"], ctx.call_id, kind, value)
+    # stamped with the tool clock, the same one the rules use to pick "today"
+    entry = await ctx.store.add_care_log(
+        ctx.elder["id"], ctx.call_id, kind, value, at=ctx.now().isoformat()
+    )
     bus.publish("care_log.created", call_id=ctx.call_id, entry=entry)
     return entry
 

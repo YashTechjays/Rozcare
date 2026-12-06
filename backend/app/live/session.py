@@ -51,6 +51,9 @@ FAREWELL = re.compile(
     re.IGNORECASE,
 )
 MIN_CALL_S_FOR_FAREWELL = 20.0
+# Within one reply, a pause this long between audio chunks is a stall on Gemini's side or the
+# network (the elder hears the agent stop mid-sentence); log it so it can be told from a bug.
+STREAM_GAP_S = 1.5
 
 
 class LiveConfigError(RuntimeError):
@@ -192,6 +195,8 @@ class CallSession:
         self._turn_agent_text = ""  # what the agent said in the current turn
         self._started_at: float | None = None
         self._turn_boundary = True  # next transcript text starts a new entry
+        self._last_model_audio_at: float | None = None  # within the current reply
+        self.stream_gaps = 0
 
     # --- adapter-facing API -------------------------------------------------------------------
 
@@ -278,7 +283,10 @@ class CallSession:
             self._live = None
             for task in list(self._side_tasks):
                 task.cancel()
-            summary = self.timer.summary() | {"dropped_frames": self.dropped_frames}
+            summary = self.timer.summary() | {
+                "dropped_frames": self.dropped_frames,
+                "stream_gaps": self.stream_gaps,
+            }
             self.summary = summary
             self._log("call_end", **summary)
             self.trace.event("call_end", summary=summary, transcript=self.transcript)
@@ -365,6 +373,7 @@ class CallSession:
             return
 
         if sc.interrupted:
+            self._last_model_audio_at = None
             self._turn_boundary = True
             self.timer.on_interrupted()
             self._log("barge_in", count=self.timer.barge_ins)
@@ -380,6 +389,7 @@ class CallSession:
                 if self._hangup_armed:
                     self._goodbye_spoken = True
                 record = self.timer.on_model_audio(part.inline_data.data)
+                self._check_stream_gap(first_of_reply=record is not None)
                 if record is not None:
                     record.tool_calls = self._tools_before_reply
                     self._tools_before_reply = 0
@@ -396,6 +406,7 @@ class CallSession:
                 await self._add_transcript("agent", out_text)
 
         if sc.turn_complete:
+            self._last_model_audio_at = None
             self._turn_boundary = True
             self.timer.on_turn_complete()
             await self._emit({"type": "turn_complete"})
@@ -413,6 +424,16 @@ class CallSession:
                 await self._emit({"type": "agent_hangup"})
                 asyncio.get_running_loop().call_later(HANGUP_FALLBACK_S, self.close)
             self._turn_agent_text = ""
+
+    def _check_stream_gap(self, first_of_reply: bool) -> None:
+        now = asyncio.get_running_loop().time()
+        last, self._last_model_audio_at = self._last_model_audio_at, now
+        if first_of_reply or last is None or now - last < STREAM_GAP_S:
+            return
+        self.stream_gaps += 1
+        gap_ms = round((now - last) * 1000)
+        log.warning("call %s: Gemini audio paused %d ms mid-reply", self.call_id, gap_ms)
+        self.trace.event("gemini_stream_gap", gap_ms=gap_ms, count=self.stream_gaps)
 
     def _is_unannounced_farewell(self) -> bool:
         loop_time = asyncio.get_running_loop().time()

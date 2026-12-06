@@ -105,7 +105,13 @@ DECLARATIONS: list[dict] = [
         "end_call",
         "End the call. Every call must end with this. Call it right after your short spoken "
         "summary, or as soon as the elder says goodbye or has nothing more, then say goodbye.",
-        {"summary": {"type": "STRING", "description": "2-3 sentence summary in English"}},
+        {
+            "summary": {
+                "type": "STRING",
+                "description": "2-3 sentence summary in English. Do not name alert levels; "
+                "the server adds the rules engine's alerts.",
+            }
+        },
         ["summary"],
     ),
 ]

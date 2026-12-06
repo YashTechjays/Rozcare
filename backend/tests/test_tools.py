@@ -180,6 +180,33 @@ async def test_bp_dose_plus_dizziness_raises_red_alert_from_rules(ctx) -> None:
     assert stored["sync_status"] == "disabled"  # no Freshdesk configured in tests
 
 
+async def test_a_second_call_the_same_day_reuses_the_open_alert(ctx) -> None:
+    import dataclasses
+
+    await confirmed(
+        ctx, "log_symptom", {"symptom": "chakkar", "since": "afternoon", "severity": "mild"}
+    )
+    await confirmed(ctx, "log_dose", {"medicine": "Amlodipine", "taken": True, "time": "evening"})
+    first = await tools.dispatch(ctx, "raise_alert", {"level": "red", "reason": "dizzy"})
+    assert first["rule_id"] == "R-07"
+
+    # the evening call: a new BP dose re-matches R-07 with this afternoon's dizziness
+    call2 = await ctx.store.create_call("kamla", "web", "hi")
+    ctx2 = dataclasses.replace(ctx, call_id=call2["id"], staged={}, committed={})
+    dose = await confirmed(
+        ctx2, "log_dose", {"medicine": "Amlodipine", "taken": True, "time": "evening"}
+    )
+    assert dose["status"] == "logged" and "alert" not in dose  # no new alert news
+    again = await tools.dispatch(ctx2, "raise_alert", {"level": "red", "reason": "dizzy"})
+    assert again["alert_id"] == first["alert_id"]
+    visit = await tools.dispatch(
+        ctx2, "request_visit", {"kind": "nurse visit", "proposed_time": "tomorrow"}
+    )
+    stored = await ctx.store.get_visit(visit["visit_id"])
+    assert stored["alert_id"] == first["alert_id"]  # the note lands on the existing ticket
+    assert len(await ctx.store.list_alerts(elder_id="kamla")) == 1
+
+
 async def test_raise_alert_refused_when_rules_are_green(ctx) -> None:
     result = await tools.dispatch(ctx, "raise_alert", {"level": "red", "reason": "feels off"})
     assert result["status"] == "not_raised"
@@ -213,10 +240,38 @@ async def test_care_plan_and_end_call(ctx) -> None:
     assert plan["care_manager"] == "Sunita didi"
     assert all("phone" not in c for c in plan["contacts"])  # no phone numbers to the model
 
+    # mood was never asked: one reminder, then the call ends on the second try
+    first = await tools.dispatch(ctx, "end_call", {"summary": "All well."})
+    assert first["status"] == "not_yet" and first["missing"] == ["mood"]
+    assert ctx.ended == []
     result = await tools.dispatch(ctx, "end_call", {"summary": "All well."})
     assert result["status"] == "ending"
     assert ctx.ended == ["All well."]
     assert (await ctx.store.get_call(ctx.call_id))["summary"] == "All well."
+
+
+async def test_end_call_does_not_hold_an_elder_who_says_goodbye(ctx) -> None:
+    ctx.speech = lambda: [("agent", "Aur kuch?"), ("user", "Bas ji, ab rakhti hoon.")]
+    result = await tools.dispatch(ctx, "end_call", {"summary": "Short call."})
+    assert result["status"] == "ending"
+
+
+def test_saved_summary_takes_alert_levels_from_the_rules_engine() -> None:
+    alerts = [
+        {
+            "level": "red",
+            "rule_id": "R-07",
+            "reason": "BP medicine plus dizziness",
+            "callback_by": "12:30 PM",
+        }
+    ]
+    out = tools._with_alert_facts("Logged dizziness and raised an amber alert.", alerts)
+    assert "amber" not in out
+    assert out == (
+        "Logged dizziness and raised an alert. Alerts from the rules engine: RED R-07 "
+        "(BP medicine plus dizziness), callback by 12:30 PM."
+    )
+    assert tools._with_alert_facts("All well.", []) == "All well."
 
 
 async def test_notify_family_records_console_message(ctx) -> None:

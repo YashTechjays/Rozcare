@@ -179,7 +179,9 @@ class Store:
 
     # --- care log -----------------------------------------------------------------------------
 
-    async def add_care_log(self, elder_id: str, call_id: str, kind: str, value: Doc) -> Doc:
+    async def add_care_log(
+        self, elder_id: str, call_id: str, kind: str, value: Doc, at: str | None = None
+    ) -> Doc:
         return await self._create(
             "care_log",
             "log",
@@ -188,7 +190,7 @@ class Store:
                 "call_id": call_id,
                 "type": kind,
                 "value": value,
-                "at": now_iso(),
+                "at": at or now_iso(),
                 "confirmed": True,
                 "undone": False,
             },

@@ -422,3 +422,47 @@ def test_spoken_farewell_hangs_up_even_without_end_call(monkeypatch) -> None:
     kinds = types_of(events)
     assert kinds.count("agent_hangup") == 1
     assert session.ended_by_agent
+
+
+def test_a_long_pause_inside_one_reply_is_logged_as_a_stream_gap(monkeypatch) -> None:
+    from app.live import session as session_module
+
+    monkeypatch.setattr(session_module, "STREAM_GAP_S", 0.05)
+
+    async def slow_turn():
+        yield audio_msg()
+        await asyncio.sleep(0.1)  # Gemini stalls mid-sentence
+        yield audio_msg()
+        yield content_msg(turn_complete=True)
+
+    class StallingLive(FakeLive):
+        async def receive(self):
+            if self.turns:
+                self.turns.pop(0)
+                async for msg in slow_turn():
+                    yield msg
+
+    live = StallingLive([["stall"]], asyncio.Event())
+    events: list[dict] = []
+
+    @asynccontextmanager
+    async def connector(config):
+        yield live
+
+    async def on_event(event: dict) -> None:
+        events.append(event)
+
+    async def noop(_: bytes) -> None:
+        return None
+
+    session = CallSession(
+        "gap",
+        "hi",
+        on_audio=noop,
+        on_event=on_event,
+        settings=Settings(_env_file=None),
+        connector=connector,
+    )
+    asyncio.run(asyncio.wait_for(session.run(), timeout=5))
+    assert session.stream_gaps == 1
+    assert events[-1]["summary"]["stream_gaps"] == 1

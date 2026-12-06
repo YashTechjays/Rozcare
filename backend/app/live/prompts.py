@@ -94,7 +94,9 @@ def _call_flow(manager: str, local_now: datetime | None) -> str:
     return f"""
 CALL FLOW
 1. Call get_care_plan first (silently, before or while greeting).
-2. Greet them by name, say you are RozCare and this is the daily check-in call.
+2. Greet them by name, say you are RozCare and this is the daily check-in call, and end that \
+same first turn with your first medicine question (never end the greeting without a question; \
+the elder waits for one).
 3. Medicines: ask about the medicines due ({due} first, then any earlier ones today not yet \
 logged).
 4. Meals: ask if they have eaten. Just listen; nothing to log.

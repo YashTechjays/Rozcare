@@ -174,3 +174,26 @@ with the console approving the visit. Each run surfaced something; all fixes hav
   was refused and to rerun `gcloud auth application-default login` with the owning account
   (it happened when the ADC login was switched to a work account without access).
 
+## 2026-12-06 — Fixes from the traced end-to-end calls (runs 11–13)
+
+- **Alert levels in the saved summary come from the rules engine.** The model wrote "raised an
+  amber alert" for a red R-07 although the tool result said red. `end_call` now replaces any
+  "red/amber/green alert" wording in the model's summary with "an alert" and appends the rules
+  engine's alerts (level, rule, reason, callback time).
+- **One reminder before ending without mood.** `end_call` answers `not_yet` once per call when no
+  mood was logged, unless the elder's last words are a goodbye ("bas", "rakhti hoon", "bye"...)
+  or the call raised an R-01 emergency. The second `end_call` always ends the call.
+- **One open alert per rule per day.** A second call the same day re-matched R-07 (evening BP
+  dose plus the afternoon's dizziness) and raised a twin alert and ticket. `ensure_alert` now
+  reuses the elder's alert for that rule still open from today; a visit requested in a later
+  call attaches to it, so its note lands on the existing ticket.
+- **Entries and alerts are stamped with the tool clock** (`ctx.now()`), the same clock the rules
+  use to pick "today". Six tests had started failing after midnight because the store used the
+  wall clock while the tests pin theirs; in production both are the wall clock.
+- **Gemini stalls are logged** as `gemini_stream_gap` (more than 1.5 s between audio chunks of one
+  reply) and counted in the call summary as `stream_gaps`. Run 11 had a 9.3 s stall mid-sentence
+  on Gemini's side (our loop kept running, the uplink backed up and dropped 29 mic frames); runs
+  12 and 13 had none.
+- **The greeting ends with a question** (the first medicine question, or the next topic when no
+  medicine is due); two greetings had ended with no question, leaving the elder waiting.
+

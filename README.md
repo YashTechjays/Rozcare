@@ -167,7 +167,7 @@ and TV noise, and three scenarios (correction, symptom alert, interruption). Rec
 
 _Filled in from the /tests page after the scripted runs._
 
-### Automated live calls (5 Dec, real Gemini on Vertex, synthetic voice)
+### Automated live calls (5–6 Dec, real Gemini on Vertex, synthetic voice)
 
 Full demo-story calls driven by a scripted caller (macOS TTS voices for Kamla, streamed over the
 same WebSocket as the browser, quiet audio, no TV noise), with the visit approved through the
@@ -178,6 +178,9 @@ console API. Latency is measured at the gateway.
 | run 7 | Hindi | correction, 2 doses, R-07 red alert, visit approved + relayed, mood, end_call | 532 ms | 2,182 ms | 2,635 ms |
 | run 9 | English | same (agent replied in English) | 465 ms | 2,358 ms | 2,546 ms |
 | run 10 | Hindi | same | 494 ms | 2,384 ms | 3,138 ms |
+| run 11 (6 Dec) | Hindi | same; mood skipped, summary said "amber" (both fixed after this run) | 506 ms | 2,212 ms | 2,566 ms |
+| run 12 (6 Dec) | Hindi | same, mood logged, summary carries the rules engine's alert | 493 ms | 2,399 ms | 2,922 ms |
+| run 13 (6 Dec) | English | same, fresh store: one red R-07 alert with the approved visit | 492 ms | 2,460 ms | 2,566 ms |
 
 Turns with no tool call answer in about 1.4 s (greeting about 1.4 s). Turns that save an entry
 take about 2.0–2.6 s, because each function call is a model round trip (our tools answer in
