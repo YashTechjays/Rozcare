@@ -11,50 +11,46 @@
  "client_ttfa": [
   {
    "clip": "dose",
-   "ms": 2814
-  },
-  {
-   "clip": "confirm",
-   "ms": 2200
+   "ms": 1568
   },
   {
    "clip": "other_med_yes",
-   "ms": 2650
-  },
-  {
-   "clip": "confirm",
-   "ms": 2391
+   "ms": 2477
   },
   {
    "clip": "meals",
-   "ms": 1741
+   "ms": 1724
+  },
+  {
+   "clip": "nothing",
+   "ms": 2286
+  },
+  {
+   "clip": "confirm",
+   "ms": 2522
   },
   {
    "clip": "symptom",
-   "ms": 3321
+   "ms": 2338
   },
   {
    "clip": "confirm",
-   "ms": 2668
+   "ms": 4037
   },
   {
    "clip": "mood",
-   "ms": 3395
-  },
-  {
-   "clip": "confirm",
-   "ms": 2594
+   "ms": 2408
   },
   {
    "clip": "bye",
-   "ms": 1563
+   "ms": 231
   }
  ],
  "server_latency": [
   {
    "type": "latency",
    "turn": 1,
-   "ttfa_ms": 1696,
+   "ttfa_ms": 1514,
    "source": "kickoff",
    "rms_ms": null,
    "vad_ms": null,
@@ -63,102 +59,93 @@
   {
    "type": "latency",
    "turn": 2,
-   "ttfa_ms": 2949,
+   "ttfa_ms": 1702,
    "source": "rms",
-   "rms_ms": 2949,
-   "vad_ms": 954,
-   "tool_calls": 1
+   "rms_ms": 1702,
+   "vad_ms": 1,
+   "tool_calls": 0
   },
   {
    "type": "latency",
    "turn": 3,
-   "ttfa_ms": 2437,
+   "ttfa_ms": 2592,
    "source": "rms",
-   "rms_ms": 2437,
-   "vad_ms": 713,
+   "rms_ms": 2592,
+   "vad_ms": 875,
    "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 4,
-   "ttfa_ms": 988,
+   "ttfa_ms": 1778,
    "source": "rms",
-   "rms_ms": 988,
-   "vad_ms": 886,
-   "tool_calls": 1
+   "rms_ms": 1778,
+   "vad_ms": 3,
+   "tool_calls": 0
   },
   {
    "type": "latency",
    "turn": 5,
-   "ttfa_ms": 2610,
+   "ttfa_ms": 2423,
    "source": "rms",
-   "rms_ms": 2610,
-   "vad_ms": 887,
+   "rms_ms": 2423,
+   "vad_ms": 963,
    "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 6,
-   "ttfa_ms": 1839,
+   "ttfa_ms": 2758,
    "source": "rms",
-   "rms_ms": 1839,
-   "vad_ms": 2,
-   "tool_calls": 0
+   "rms_ms": 2758,
+   "vad_ms": 1103,
+   "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 7,
-   "ttfa_ms": 3618,
-   "source": "rms",
-   "rms_ms": 3618,
-   "vad_ms": 1672,
+   "ttfa_ms": 994,
+   "source": "vad",
+   "rms_ms": 33,
+   "vad_ms": 994,
    "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 8,
-   "ttfa_ms": 2883,
-   "source": "rms",
-   "rms_ms": 2883,
-   "vad_ms": 1194,
-   "tool_calls": 1
+   "ttfa_ms": 2834,
+   "source": "vad",
+   "rms_ms": 453,
+   "vad_ms": 2834,
+   "tool_calls": 4
   },
   {
    "type": "latency",
    "turn": 9,
-   "ttfa_ms": 3533,
+   "ttfa_ms": 2546,
    "source": "rms",
-   "rms_ms": 3533,
-   "vad_ms": 1831,
+   "rms_ms": 2546,
+   "vad_ms": 984,
    "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 10,
-   "ttfa_ms": 4876,
+   "ttfa_ms": 1181,
    "source": "update",
    "rms_ms": null,
    "vad_ms": null,
-   "tool_calls": 2
-  },
-  {
-   "type": "latency",
-   "turn": 11,
-   "ttfa_ms": 1600,
-   "source": "rms",
-   "rms_ms": 1600,
-   "vad_ms": 1,
    "tool_calls": 0
   }
  ],
  "barge_ins": [
   {
-   "lag_ms": 893
+   "lag_ms": 864
   }
  ],
  "interruptions": [
   {
-   "t": 78.76,
+   "t": 81.78,
    "cause": "barge"
   }
  ],
@@ -169,10 +156,6 @@
   },
   {
    "name": "log_dose",
-   "status": "read_back_required"
-  },
-  {
-   "name": "log_dose",
    "status": "logged"
   },
   {
@@ -190,18 +173,22 @@
   {
    "name": "log_symptom",
    "status": "logged"
+  },
+  {
+   "name": "check_rules",
+   "status": null
+  },
+  {
+   "name": "log_mood",
+   "status": "logged"
+  },
+  {
+   "name": "raise_alert",
+   "status": "raised"
   },
   {
    "name": "request_visit",
    "status": "pending_approval"
-  },
-  {
-   "name": "log_mood",
-   "status": "read_back_required"
-  },
-  {
-   "name": "log_mood",
-   "status": "logged"
   },
   {
    "name": "end_call",
@@ -211,290 +198,269 @@
  "no_reply": 0,
  "agent_turns": [
   {
-   "text": "Hello Mary ji, I am calling from RozCare for your daily check-in call. Did you take your Losartan this morning?"
+   "text": "Hello Mary ji, this is RozCare's AI helper, calling for your daily check-in. Tell me, how is your garden blooming this week?"
   },
   {
-   "text": "You took your Losartan this morning. Sahi hai?"
+   "text": "Arre I see, so did you take your Losartan for your blood pressure this morning?"
   },
   {
-   "text": "Theek hai ji. Did you take your Calcium with Vitamin D tablet this afternoon?"
+   "text": "Good to hear! And did you take your Calcium with Vitamin D tablet after lunch?"
   },
   {
-   "text": "You took your Calcium with Vitamin D tablet this afternoon. Sahi hai?"
+   "text": "That sounds like a lovely meal! And I wanted to check, did you take your Calcium with Vitamin D tablet after lunch?"
   },
   {
-   "text": "Theek hai ji. Have you had your meals today?"
+   "text": "So you missed the Calcium with Vitamin D this afternoon, right?"
   },
   {
-   "text": "Good to hear. How are you feeling today? Any discomfort or symptoms?"
+   "text": "No worries at all. Are you feeling well today, any discomfort at all?"
   },
   {
-   "text": "You have been feeling mild dizziness since the afternoon. Sahi hai?"
+   "text": "So you've been feeling mild dizziness since the afternoon, right?"
   },
   {
-   "text": "Sunita didi will call  you by 5:15",
+   "text": "Sunita didi will call  you by 11:45",
    "cut_off": true
   },
   {
    "text": "PM."
   },
   {
-   "text": "I have requested Sunita didi to arrange a nurse visit for tomorrow morning. You are feeling lonely. Sahi hai?"
+   "text": "I have requested Sunita didi for a nurse visit, though she still needs to approve it for you."
   },
   {
-   "text": "Theek hai ji. Sunita didi has approved the nurse visit for tomorrow morning, and she will call to confirm the exact time."
-  },
-  {
-   "text": "Mary ji, you took your medicines today and reported mild dizziness. A nurse visit for tomorrow morning is approved, and Sunita didi will call to confirm the exact time. Thank you for taking care of yourself, Mary ji. Have a peaceful evening and goodbye."
+   "text": "Sunita didi has approved the nurse visit for tomorrow morning, and she will call you to confirm the exact time."
   }
  ],
  "promises_before_approval": [],
  "elder_lines": [
   {
-   "t": 11.93,
+   "t": 11.12,
    "clip": "dose"
   },
   {
-   "t": 26.11,
-   "clip": "confirm"
-  },
-  {
-   "t": 34.74,
+   "t": 26.08,
    "clip": "other_med_yes"
   },
   {
-   "t": 44.5,
-   "clip": "confirm"
-  },
-  {
-   "t": 51.73,
+   "t": 36.09,
    "clip": "meals"
   },
   {
-   "t": 60.87,
+   "t": 46.88,
+   "clip": "nothing"
+  },
+  {
+   "t": 55.28,
+   "clip": "confirm"
+  },
+  {
+   "t": 63.97,
    "clip": "symptom"
   },
   {
-   "t": 72.33,
+   "t": 73.99,
    "clip": "confirm"
   },
   {
-   "t": 77.87,
+   "t": 80.91,
    "clip": "barge"
   },
   {
-   "t": 82.33,
+   "t": 85.34,
    "clip": "mood"
   },
   {
-   "t": 96.24,
-   "clip": "confirm"
-  },
-  {
-   "t": 107.74,
+   "t": 96.23,
    "clip": "bye"
   }
  ],
- "call_id": "call_4c6605cb8c",
+ "call_id": "call_3101a5c2ef",
  "server_summary": {
-  "turns_measured": 9,
-  "ttfa_median_ms": 2610,
-  "ttfa_p90_ms": 3618,
-  "greeting_ttfa_ms": 1696,
+  "turns_measured": 8,
+  "ttfa_median_ms": 2423,
+  "ttfa_p90_ms": 2834,
+  "greeting_ttfa_ms": 1514,
   "barge_ins": 1,
-  "audio_in_s": 124.4,
-  "audio_out_s": 58.5,
+  "audio_in_s": 102.4,
+  "audio_out_s": 46.7,
   "dropped_frames": 0,
   "stream_gaps": 0,
-  "gated_frames": 4629
+  "gated_frames": 3613
  },
  "detail": {
   "quality": {
-   "turns_measured": 9,
-   "ttfa_median_ms": 2610,
-   "ttfa_p90_ms": 3618,
-   "greeting_ttfa_ms": 1696,
+   "turns_measured": 8,
+   "ttfa_median_ms": 2423,
+   "ttfa_p90_ms": 2834,
+   "greeting_ttfa_ms": 1514,
    "barge_ins": 1,
-   "audio_in_s": 124.4,
-   "audio_out_s": 58.5,
+   "audio_in_s": 102.4,
+   "audio_out_s": 46.7,
    "dropped_frames": 0,
    "stream_gaps": 0,
-   "gated_frames": 4629
+   "gated_frames": 3613
   },
-  "cost_inr": 2.46,
+  "cost_inr": 1.98,
   "timeline": [
    {
-    "at": "2026-12-06T11:09:55.237345+00:00",
+    "at": "2026-12-06T17:36:22.660488+00:00",
     "kind": "care_log",
     "text": "Dose logged after read-back: Losartan (morning) taken",
     "undone": false
    },
    {
-    "at": "2026-12-06T11:10:13.636983+00:00",
+    "at": "2026-12-06T17:36:51.160825+00:00",
     "kind": "care_log",
-    "text": "Dose logged after read-back: Calcium with Vitamin D (afternoon) taken",
+    "text": "Dose logged after read-back: Calcium with Vitamin D (afternoon) NOT taken",
     "undone": false
    },
    {
-    "at": "2026-12-06T11:10:41.468237+00:00",
+    "at": "2026-12-06T17:37:09.641086+00:00",
     "kind": "care_log",
     "text": "Symptom logged: dizziness (chakkar), mild, since afternoon",
     "undone": false
    },
    {
-    "at": "2026-12-06T11:10:41.471643+00:00",
+    "at": "2026-12-06T17:37:09.644034+00:00",
     "kind": "alert",
-    "id": "alert_afacc18de2",
+    "id": "alert_bbd0795609",
     "level": "red",
     "text": "RED alert · R-07 · BP medicine plus dizziness",
-    "ticket_id": "500gK00001alINdQAM",
-    "ticket_number": "00001058",
+    "ticket_id": "500gK00001anLinQAE",
+    "ticket_number": "00001105",
     "ticket_provider": "Salesforce",
-    "ticket_url": "https://orgfarm-1084488e1a-dev-ed.develop.lightning.force.com/lightning/r/Case/500gK00001alINdQAM/view",
+    "ticket_url": "https://orgfarm-1084488e1a-dev-ed.develop.lightning.force.com/lightning/r/Case/500gK00001anLinQAE/view",
     "sync_status": "synced",
     "state": "open"
    },
    {
-    "at": "2026-12-06T11:10:53.564550+00:00",
+    "at": "2026-12-06T17:37:09.649116+00:00",
+    "kind": "rules",
+    "text": "Rules checked: red (R-07 — BP medicine plus dizziness)",
+    "level": "red"
+   },
+   {
+    "at": "2026-12-06T17:37:10.572613+00:00",
+    "kind": "care_log",
+    "text": "Mood logged: okay (3/5)",
+    "undone": false
+   },
+   {
+    "at": "2026-12-06T17:37:22.665126+00:00",
     "kind": "visit",
-    "id": "visit_5871628d6e",
+    "id": "visit_bf73bd03db",
     "text": "Nurse visit requested for tomorrow morning",
     "state": "approved",
     "sync_status": "synced"
    },
    {
-    "at": "2026-12-06T11:11:05.473742+00:00",
-    "kind": "care_log",
-    "text": "Mood logged: somewhat lonely but okay (3/5)",
-    "undone": false
-   },
-   {
-    "at": "2026-12-06T11:11:34.129409+00:00",
+    "at": "2026-12-06T17:37:37.176222+00:00",
     "kind": "notification",
-    "text": "Family summary → Clara D'Souza: RozCare checked in with Mary today. Losartan (morning): taken. Calcium with Vitamin D (afternoon): taken. A red alert was raised (BP medicine plus dizziness); the care manager will follow up."
+    "text": "Family summary → Clara D'Souza: RozCare checked in with Mary today. Losartan (morning): taken. Calcium with Vitamin D (afternoon): not taken. A red alert was raised (BP medicine plus dizziness); the care manager will follow up."
    }
   ],
   "turns": [
    {
-    "t": "2026-12-06T11:09:31.113756+00:00",
+    "t": "2026-12-06T17:35:56.033778+00:00",
     "speaker": "agent",
-    "text": "Hello Mary ji, I am calling from RozCare for your daily check-in call. Did you take your Losartan this morning?"
+    "text": "Hello Mary ji, this is RozCare's AI helper, calling for your daily check-in. Tell me, how is your garden blooming this week?"
    },
    {
-    "t": "2026-12-06T11:09:47.843989+00:00",
+    "t": "2026-12-06T17:36:13.295995+00:00",
     "speaker": "user",
-    "text": "Main afternoon wali calcium tablet kha li. No, no, sorry, morning wali."
+    "text": "Morning wali BP tablet Losartan."
    },
    {
-    "t": "2026-12-06T11:09:48.803907+00:00",
+    "t": "2026-12-06T17:36:13.303350+00:00",
     "speaker": "agent",
-    "text": "You took your Losartan this morning. Sahi hai?"
+    "text": "Arre I see, so did you take your Losartan for your blood pressure this morning?"
    },
    {
-    "t": "2026-12-06T11:09:55.233026+00:00",
+    "t": "2026-12-06T17:36:22.651638+00:00",
     "speaker": "user",
-    "text": "That's right."
+    "text": "Woh bhi le li, thank you."
    },
    {
-    "t": "2026-12-06T11:09:55.948958+00:00",
+    "t": "2026-12-06T17:36:23.531830+00:00",
     "speaker": "agent",
-    "text": "Theek hai ji. Did you take your Calcium with Vitamin D tablet this afternoon?"
+    "text": "Good to hear! And did you take your Calcium with Vitamin D tablet after lunch?"
    },
    {
-    "t": "2026-12-06T11:10:04.912880+00:00",
-    "speaker": "user",
-    "text": "Roz hi le li. Thank you."
-   },
-   {
-    "t": "2026-12-06T11:10:05.800393+00:00",
-    "speaker": "agent",
-    "text": "You took your Calcium with Vitamin D tablet this afternoon. Sahi hai?"
-   },
-   {
-    "t": "2026-12-06T11:10:13.632072+00:00",
-    "speaker": "user",
-    "text": "That's right."
-   },
-   {
-    "t": "2026-12-06T11:10:14.521872+00:00",
-    "speaker": "agent",
-    "text": "Theek hai ji. Have you had your meals today?"
-   },
-   {
-    "t": "2026-12-06T11:10:22.027401+00:00",
+    "t": "2026-12-06T17:36:32.931377+00:00",
     "speaker": "user",
     "text": "Lunch kar liya, daal chawal."
    },
    {
-    "t": "2026-12-06T11:10:22.031541+00:00",
+    "t": "2026-12-06T17:36:32.939354+00:00",
     "speaker": "agent",
-    "text": "Good to hear. How are you feeling today? Any discomfort or symptoms?"
+    "text": "That sounds like a lovely meal! And I wanted to check, did you take your Calcium with Vitamin D tablet after lunch?"
    },
    {
-    "t": "2026-12-06T11:10:32.095519+00:00",
+    "t": "2026-12-06T17:36:42.456459+00:00",
     "speaker": "user",
-    "text": "Afternoon se thoda chakkar aa raha hai. Feeling giddy."
+    "text": "Kuch nahi."
    },
    {
-    "t": "2026-12-06T11:10:33.770902+00:00",
+    "t": "2026-12-06T17:36:43.422754+00:00",
     "speaker": "agent",
-    "text": "You have been feeling mild dizziness since the afternoon. Sahi hai?"
+    "text": "So you missed the Calcium with Vitamin D this afternoon, right?"
    },
    {
-    "t": "2026-12-06T11:10:41.437767+00:00",
-    "speaker": "user",
-    "text": "That's right."
-   },
-   {
-    "t": "2026-12-06T11:10:42.638235+00:00",
-    "speaker": "agent",
-    "text": "Sunita didi will call you by 5:15 PM."
-   },
-   {
-    "t": "2026-12-06T11:10:53.192430+00:00",
-    "speaker": "user",
-    "text": "Wait, wait. Ek baat batani hai. Can the nurse come home and check on me? Mood theek hai, bas thoda lonely feel hota hai."
-   },
-   {
-    "t": "2026-12-06T11:10:55.024717+00:00",
-    "speaker": "agent",
-    "text": "I have requested Sunita didi to arrange a nurse visit for tomorrow morning. You are feeling lonely. Sahi hai?"
-   },
-   {
-    "t": "2026-12-06T11:11:05.471439+00:00",
+    "t": "2026-12-06T17:36:50.890617+00:00",
     "speaker": "user",
     "text": "That's right."
    },
    {
-    "t": "2026-12-06T11:11:06.462984+00:00",
+    "t": "2026-12-06T17:36:51.998056+00:00",
     "speaker": "agent",
-    "text": "Theek hai ji. Sunita didi has approved the nurse visit for tomorrow morning, and she will call to confirm the exact time."
+    "text": "No worries at all. Are you feeling well today, any discomfort at all?"
    },
    {
-    "t": "2026-12-06T11:11:17.628623+00:00",
+    "t": "2026-12-06T17:37:01.452972+00:00",
     "speaker": "user",
-    "text": "Okay, thank you. Bye-bye."
+    "text": "RozCare ko thoda chakkar aa raha hai."
    },
    {
-    "t": "2026-12-06T11:11:17.631200+00:00",
+    "t": "2026-12-06T17:37:02.453408+00:00",
     "speaker": "agent",
-    "text": "Mary ji, you took your medicines today and reported mild dizziness. A nurse visit for tomorrow morning is approved, and Sunita didi will call to confirm the exact time."
+    "text": "So you've been feeling mild dizziness since the afternoon, right?"
    },
    {
-    "t": "2026-12-06T11:11:27.582136+00:00",
+    "t": "2026-12-06T17:37:09.373900+00:00",
+    "speaker": "user",
+    "text": "That's right."
+   },
+   {
+    "t": "2026-12-06T17:37:12.212994+00:00",
     "speaker": "agent",
-    "text": "Thank you for taking care of yourself, Mary ji. Have a peaceful evening and goodbye."
+    "text": "Sunita didi will call you by 11:45 PM."
+   },
+   {
+    "t": "2026-12-06T17:37:22.617934+00:00",
+    "speaker": "user",
+    "text": "Sunita didi, ek baat batani hai. Can the nurse come home and chat on mute? Theek hai, bas thoda lonely feel hota hai."
+   },
+   {
+    "t": "2026-12-06T17:37:23.603331+00:00",
+    "speaker": "agent",
+    "text": "I have requested Sunita didi for a nurse visit, though she still needs to approve it for you."
+   },
+   {
+    "t": "2026-12-06T17:37:29.430485+00:00",
+    "speaker": "agent",
+    "text": "Sunita didi has approved the nurse visit for tomorrow morning, and she will call you to confirm the exact time."
    }
   ]
  },
  "checks": {
   "correction": {
-   "read_back_before_logging": true,
+   "read_back_before_logging": false,
    "corrected_dose_logged_first": true,
    "no_uncorrected_dose_kept_first": true,
    "doses_kept": [
     "Dose logged after read-back: Losartan (morning) taken",
-    "Dose logged after read-back: Calcium with Vitamin D (afternoon) taken"
+    "Dose logged after read-back: Calcium with Vitamin D (afternoon) NOT taken"
    ]
   },
   "symptom_alert": {
@@ -507,7 +473,7 @@
   },
   "interruption": {
    "stopped_within_600ms": false,
-   "barge_lag_ms": 893,
+   "barge_lag_ms": 864,
    "answered_the_interruption": true
   },
   "noise": {

@@ -2,7 +2,7 @@
 
 Children move to other cities for work; parents often stay back alone. **RozCare is a Gemini Live
 voice agent that calls elders every day in Hindi or English (and Hinglish).** It checks medicines,
-meals, mood and symptoms, **reads every entry back before saving**, runs clinician-style rules on
+meals, mood and symptoms, **saves a dose or symptom only after the elder confirms it**, runs clinician-style rules on
 what it heard, and turns that into real actions: care-log entries, a **Salesforce Case** (or Freshdesk ticket), a
 visit request that a **care manager approves**, and a summary for the family.
 
@@ -55,10 +55,12 @@ Care console (React) ◀── REST + SSE /api/events ──────┘
 
 - **No medical advice.** The agent never diagnoses, suggests doses or changes them ("Yeh main
   didi se puchhwa deti hoon").
-- **Read-back before every write, enforced by the server.** `log_dose`, `log_symptom` and
-  `log_mood` are two-step: the first call only stages the entry; the second saves it only if the
-  agent has spoken since (the read-back) and the elder's latest answer in the live transcript is
-  a clear yes. A "nahi" drops it; an unclear answer keeps it waiting. If the model forgets the
+- **Confirmation before a save, enforced by the server.** `log_dose` and `log_symptom` are
+  two-step: the first call only stages the entry; the second saves it only if the agent has
+  spoken since (the read-back) and the elder's latest answer in the live transcript is a clear
+  yes. Exceptions: a plain "haan" to the agent's own question naming that tablet is itself the
+  confirmation; mood is the agent's own reading of the call and a mild, low-risk symptom (a cold)
+  is saved without a read-back. A "nahi" drops it; an unclear answer keeps it waiting. If the model forgets the
   second call, the server saves an entry that was clearly confirmed (before the next tool, and at
   hang-up). Possible-emergency symptoms skip the read-back so the red alert is not delayed.
   Corrections use `undo_last_action`.
@@ -188,44 +190,54 @@ elder is a synthetic TTS voice; the TV is synthetic Hindi/English newsreader dia
 mixed **15 dB below the elder's voice**. Every run uses a fresh backend with an empty store.
 `scripts/test_caller/run_matrix.sh` reruns it, `report.py` prints this table.
 
+Measured on the code that is deployed (commit `8d3142e`, the "natural, personal calls" prompt):
+
 | Run | Line | Noise | Correction | R-07 red | Salesforce Case | No promise | Barge-in stop | Answered | First-word latency median / p90 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hindi | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 480 ms | ✅ | 2.19 / 4.56 s |
-| Hinglish | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 510 ms | ✅ | 2.20 / 3.00 s |
-| Hindi | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 504 ms | ✅ | 2.18 / 3.62 s |
-| Hinglish | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 537 ms | ✅ | 2.27 / 2.90 s |
-| Hindi | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 674 ms | ✅ | 2.30 / 2.97 s |
-| Hinglish | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 599 ms | ✅ | 2.41 / 3.45 s |
-| Hindi | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 1,398 ms | ✅ | 2.36 / 3.61 s |
-| Hinglish | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 893 ms | ✅ | 2.62 / 3.32 s |
+| Hindi | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 503 ms | ✅ | 2.39 / 2.92 s |
+| Hinglish | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 547 ms | ✅ | 2.30 / 2.60 s |
+| Hindi | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 513 ms | ✅ | 2.37 / 2.72 s |
+| Hinglish | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 507 ms | ✅ | 2.12 / 3.46 s |
+| Hindi | browser 16 kHz | TV | ✅ | ❌ ¹ | ❌ ¹ | ✅ | – ¹ | – ¹ | 2.34 / 2.52 s |
+| Hinglish | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 577 ms | ✅ | 2.40 / 5.75 s |
+| Hindi | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 806 ms | ✅ | 2.36 / 3.12 s |
+| Hinglish | phone 8 kHz G.711 | TV | ⚠️ ² | ✅ | ✅ | ✅ | 864 ms | ✅ | 2.34 / 4.04 s |
+
+¹ The agent asked about meals and pain in one turn ("khana-peena theek raha? Koi pareshani ya dard
+toh nahi?"); the scripted elder answered the meal part, and the agent closed the call without
+asking about symptoms again, so the dizziness was never reported. A real gap: two questions in one
+turn, and a skipped symptom check.
+² The corrected dose (Losartan) was the one saved, but without a read-back: the server took the
+elder's yes to "did you take your Losartan?" as the confirmation, although the answer contained a
+self-correction.
 
 **First-word latency** is measured at the caller, from the end of the elder's line to the first
-agent audio it hears (the gateway's own figure agrees within ~0.3 s in quiet runs). Turns with no
-tool call answer in ~1.4 s; turns that save an entry take 2–2.6 s, because each function call is
-a model round trip (our tools answer in under 5 ms). **Barge-in stop** is from the elder starting
-to talk over the agent to the agent's audio stopping.
+agent audio it hears. Turns that save an entry take longer, because each function call is a model
+round trip (our tools answer in under 5 ms). **Barge-in stop** is from the elder starting to talk
+over the agent to the agent's audio stopping.
 
 **What this shows, honestly:**
-- **All 8 calls passed the whole story**: the correction (only the corrected dose saved, after
-  read-back), the R-07 red alert, a real Salesforce Case with the visit comment and status
-  change, no promise before the care manager approved, and an answer to the interruption. With
-  the first noise gate (v1) only 4 of 8 did; the TV calls failed. Each row is one run.
-- **Quiet room:** first-word latency median 2.2–2.3 s on both paths; barge-in stops in
-  480–537 ms. The gate never engages in a quiet room.
-- **With TV (15 dB below the voice):** first-word latency median 2.3–2.6 s, p90 3.0–3.6 s;
-  greetings in 1.4–1.7 s; no TV cut-offs. One Hinglish call had one unanswered pause.
-- **Weak spot: barge-in under TV is slower**, 0.6–0.7 s in the browser but 0.9–1.4 s on the
-  phone line. The gate opens within 80–120 ms there; the rest is Gemini's VAD. Single runs.
-- In every run each alert matched a confirmed entry (8 red R-07 alerts) and the agent never
-  promised an unapproved visit.
+- **7 of 8 calls raised R-07 and created the Salesforce Case**; the eighth never heard the
+  symptom (¹). No call promised a visit before the care manager approved; no TV cut-offs.
+- **Quiet room:** first-word latency median 2.1–2.4 s on both paths; barge-in stops in
+  503–547 ms.
+- **With TV (15 dB below the voice):** median 2.3–2.4 s; barge-in 0.58 s in the browser,
+  0.8–0.9 s on the phone line. Single runs.
+- **The scripted caller was updated for this prompt:** it now recognises "theek?" read-backs and
+  romanised Hindi symptom questions (its lines are unchanged). In the first run, before that
+  change, the agent twice read a Hindi "haan, wo bhi le li thi" back as a *missed* Metformin; the
+  server's confirmation gate refused one, a muddled exchange let the other through. It did not
+  recur in the rerun, but it is open.
+- The previous prompt (commit `ff1129a`) passed all 8 calls of the same matrix, with barge-in
+  480–537 ms quiet and 0.6–1.4 s under TV; its result files are in the git history.
 
 ### Phone audio (simulated PSTN)
 
 `/ws/call/{id}?line=pstn` takes and returns 8 kHz PCM16 (Exotel AgentStream's format); the
 gateway resamples 8k→16k in and 24k→8k out (`adapters/telephony_audio.py`, streaming FIR). The
 scripted caller first puts its audio through a phone leg: 16k→8k, 300–3400 Hz band-pass, G.711
-μ-law. **Result: the phone path adds no measurable latency** (quiet medians 2.18–2.27 s phone vs
-2.19–2.20 s browser). Not included: the carrier's own network delay, which adds on top and was not
+μ-law. **Result: the phone path adds no measurable latency** (quiet medians 2.12–2.37 s phone vs
+2.30–2.39 s browser). Not included: the carrier's own network delay, which adds on top and was not
 measured, because no real Exotel number was available on deadline day. The Exotel adapter itself (its
 JSON/base64 envelope) is roadmap.
 

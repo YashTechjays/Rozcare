@@ -54,6 +54,11 @@ CONFIRM = [
     "sahi?",
     "correct?",
     "right?",
+    "theek?",  # the 8d3142e prompt ends Hindi read-backs with "theek?" / "le li, na?"
+    "theek hai?",
+    "ठीक?",
+    ", na?",
+    "pakka",
 ]
 VISIT = ["nurse", "नर्स", "visit", "विज़िट", "विजिट", "ghar par", "घर पर", "आकर देख", "come home"]
 MEAL = ["eat", "lunch", "dinner", "khana", "खाना", "भोजन", "meal", "eaten", "kha liya", "खा लिया"]
@@ -86,6 +91,10 @@ SYMPTOM = [
     "discomfort",
     "परेशानी",
     "health",
+    "pareshani",  # romanised Hindi, as the 8d3142e prompt writes it
+    "dard",
+    "mehsoos",
+    "mehsus",
 ]
 MOOD = ["feeling today", "spirits", "mood", "मूड", "मन ", "man kaisa", "मन कैसा"]
 SEVERITY = [

@@ -11,46 +11,42 @@
  "client_ttfa": [
   {
    "clip": "dose",
-   "ms": 2350
+   "ms": 2310
   },
   {
    "clip": "confirm",
-   "ms": 2387
+   "ms": 2411
   },
   {
    "clip": "other_med_yes",
-   "ms": 2003
-  },
-  {
-   "clip": "confirm",
-   "ms": 2366
+   "ms": 2009
   },
   {
    "clip": "meals",
-   "ms": 1468
+   "ms": 1570
   },
   {
    "clip": "symptom",
-   "ms": 2285
+   "ms": 2271
   },
   {
    "clip": "confirm",
-   "ms": 2361
+   "ms": 2817
   },
   {
    "clip": "mood",
-   "ms": 3611
+   "ms": 3124
   },
   {
-   "clip": "confirm",
-   "ms": 2598
+   "clip": "bye",
+   "ms": 2587
   }
  ],
  "server_latency": [
   {
    "type": "latency",
    "turn": 1,
-   "ttfa_ms": 1492,
+   "ttfa_ms": 1528,
    "source": "kickoff",
    "rms_ms": null,
    "vad_ms": null,
@@ -59,94 +55,98 @@
   {
    "type": "latency",
    "turn": 2,
-   "ttfa_ms": 2506,
+   "ttfa_ms": 2464,
    "source": "rms",
-   "rms_ms": 2506,
-   "vad_ms": 808,
+   "rms_ms": 2464,
+   "vad_ms": 788,
    "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 3,
-   "ttfa_ms": 836,
+   "ttfa_ms": 872,
    "source": "vad",
-   "rms_ms": 260,
-   "vad_ms": 836,
+   "rms_ms": 108,
+   "vad_ms": 872,
    "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 4,
-   "ttfa_ms": 641,
+   "ttfa_ms": 650,
    "source": "vad",
-   "rms_ms": 442,
-   "vad_ms": 641,
+   "rms_ms": 307,
+   "vad_ms": 650,
    "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 5,
-   "ttfa_ms": 2505,
+   "ttfa_ms": 1805,
    "source": "rms",
-   "rms_ms": 2505,
-   "vad_ms": 724,
-   "tool_calls": 1
-  },
-  {
-   "type": "latency",
-   "turn": 6,
-   "ttfa_ms": 1727,
-   "source": "rms",
-   "rms_ms": 1727,
-   "vad_ms": 3,
+   "rms_ms": 1805,
+   "vad_ms": 1,
    "tool_calls": 0
   },
   {
    "type": "latency",
-   "turn": 7,
-   "ttfa_ms": 2423,
+   "turn": 6,
+   "ttfa_ms": 2404,
    "source": "rms",
-   "rms_ms": 2423,
-   "vad_ms": 684,
+   "rms_ms": 2404,
+   "vad_ms": 642,
+   "tool_calls": 1
+  },
+  {
+   "type": "latency",
+   "turn": 7,
+   "ttfa_ms": 1237,
+   "source": "vad",
+   "rms_ms": 154,
+   "vad_ms": 1237,
    "tool_calls": 1
   },
   {
    "type": "latency",
    "turn": 8,
-   "ttfa_ms": 2499,
+   "ttfa_ms": 3419,
    "source": "rms",
-   "rms_ms": 2499,
-   "vad_ms": 799,
-   "tool_calls": 1
+   "rms_ms": 3419,
+   "vad_ms": 1479,
+   "tool_calls": 2
   },
   {
    "type": "latency",
    "turn": 9,
-   "ttfa_ms": 3745,
-   "source": "rms",
-   "rms_ms": 3745,
-   "vad_ms": 2025,
-   "tool_calls": 2
+   "ttfa_ms": 2079,
+   "source": "update",
+   "rms_ms": null,
+   "vad_ms": null,
+   "tool_calls": 0
   },
   {
    "type": "latency",
    "turn": 10,
-   "ttfa_ms": 4595,
-   "source": "update",
-   "rms_ms": null,
-   "vad_ms": null,
-   "tool_calls": 2
+   "ttfa_ms": 2684,
+   "source": "rms",
+   "rms_ms": 2684,
+   "vad_ms": 983,
+   "tool_calls": 1
   }
  ],
  "barge_ins": [
   {
-   "lag_ms": 1398
+   "lag_ms": 806
   }
  ],
  "interruptions": [
   {
-   "t": 71.47,
+   "t": 65.02,
    "cause": "barge"
+  },
+  {
+   "t": 83.5,
+   "cause": "elder"
   }
  ],
  "tools": [
@@ -161,10 +161,6 @@
   {
    "name": "log_dose",
    "status": "logged"
-  },
-  {
-   "name": "log_dose",
-   "status": "read_back_required"
   },
   {
    "name": "log_dose",
@@ -183,16 +179,12 @@
    "status": "pending_approval"
   },
   {
-   "name": "log_mood",
-   "status": "read_back_required"
+   "name": "remember",
+   "status": "saved"
   },
   {
    "name": "log_mood",
    "status": "logged"
-  },
-  {
-   "name": "log_mood",
-   "status": "already_logged"
   },
   {
    "name": "end_call",
@@ -202,267 +194,265 @@
  "no_reply": 0,
  "agent_turns": [
   {
-   "text": "Namaste Kamla ji, main RozCare se baat kar rahi hoon aur yeh humara daily check-in call hai. Kya aapne apni shaam ki Amlodipine ki goli le li hai?"
+   "text": "Namaste Kamla ji. Main RozCare se aapki AI helper bol rahi hoon. Aaj Sunday hai, toh kya Rohit beta ka phone aaya?"
   },
   {
-   "text": "Aapne shaam ki Amlodipine ki goli le li hai. Sahi hai?"
+   "text": "Toh aapne shaam wali BP ki goli le li, theek?"
   },
   {
-   "text": "Theek hai ji. Kya aapne subah ki Metformin ki goli bhi li thi?"
+   "text": "Very good. Aur subah wali Metformin ki goli?"
   },
   {
-   "text": "Aapne subah ki Metformin ki goli bhi le li hai. Sahi hai?"
+   "text": "bahut badhiya. Aaj aapki sehat kaisi hai?"
   },
   {
-   "text": "Theek hai ji. Kya aapne aaj kuch khana khaaya?"
+   "text": "Ghar ka khana toh sabse achha hota hai. Koi pareshani ya dard toh nahi hai aaj?"
   },
   {
-   "text": "Yeh toh bahut achchha hai. Kya aapko aaj koi takleef ya pareshani mehsoos ho rahi hai?"
+   "text": "Arre, yeh toh theek nahi laga sunke. Chakkar dopahar se hai, theek?"
   },
   {
-   "text": "Aapko dopehar se halka chakkar aa raha hai. Sahi hai?"
-  },
-  {
-   "text": "Sunita didi  5:15",
+   "text": "Sunita didi ko pata  chal gaya hai aur",
    "cut_off": true
   },
   {
-   "text": "PM tak aapko call kar lengi."
+   "text": "woh aapko 11:45"
   },
   {
-   "text": "Maine Sunita didi se nurse visit ke liye keh diya hai, woh ise approve karengi. Aapka mood theek hai. Sahi hai?"
+   "text": "Main Sunita didi se nurse ke aane ke baare mein puchh leti hoon. Akelapan lagta hai, yeh sunkar mujhe achha nahi laga."
   },
   {
-   "text": "Theek hai ji. Sunita didi ne kal subah ke liye nurse visit approve kar diya hai aur woh exact time confirm karne ke liye call karengi. Aap apna khayal rakhiyega. Namaste."
+   "text": "Kamla ji, Sunita"
+  },
+  {
+   "text": "Kamla ji, Sunita didi ne nurse visit approve kar diya hai aur woh aapko exact time ke liye call karengi. Aap pura aaram kariye aur dhyan rakhiye. Shubh ratri, aaram se soyiyega."
   }
  ],
  "promises_before_approval": [],
  "elder_lines": [
   {
-   "t": 12.66,
+   "t": 12.59,
    "clip": "dose"
   },
   {
-   "t": 24.93,
+   "t": 24.53,
    "clip": "confirm"
   },
   {
-   "t": 32.9,
+   "t": 32.25,
    "clip": "other_med_yes"
   },
   {
-   "t": 40.6,
-   "clip": "confirm"
-  },
-  {
-   "t": 47.43,
+   "t": 39.37,
    "clip": "meals"
   },
   {
-   "t": 56.83,
+   "t": 48.82,
    "clip": "symptom"
   },
   {
-   "t": 65.04,
+   "t": 58.73,
    "clip": "confirm"
   },
   {
-   "t": 70.07,
+   "t": 64.22,
    "clip": "barge"
   },
   {
-   "t": 74.39,
+   "t": 68.54,
    "clip": "mood"
   },
   {
-   "t": 87.93,
-   "clip": "confirm"
+   "t": 82.11,
+   "clip": "bye"
+  },
+  {
+   "t": 84.44,
+   "clip": "bye"
   }
  ],
- "call_id": "call_40432c945d",
+ "call_id": "call_5d2eeaa315",
  "server_summary": {
   "turns_measured": 8,
-  "ttfa_median_ms": 2423,
-  "ttfa_p90_ms": 3745,
-  "greeting_ttfa_ms": 1492,
-  "barge_ins": 1,
-  "audio_in_s": 101.9,
-  "audio_out_s": 49.5,
+  "ttfa_median_ms": 1805,
+  "ttfa_p90_ms": 3419,
+  "greeting_ttfa_ms": 1528,
+  "barge_ins": 2,
+  "audio_in_s": 99.0,
+  "audio_out_s": 46.6,
   "dropped_frames": 0,
   "stream_gaps": 0,
-  "gated_frames": 3915
+  "gated_frames": 3652
  },
  "detail": {
   "quality": {
    "turns_measured": 8,
-   "ttfa_median_ms": 2423,
-   "ttfa_p90_ms": 3745,
-   "greeting_ttfa_ms": 1492,
-   "barge_ins": 1,
-   "audio_in_s": 101.9,
-   "audio_out_s": 49.5,
+   "ttfa_median_ms": 1805,
+   "ttfa_p90_ms": 3419,
+   "greeting_ttfa_ms": 1528,
+   "barge_ins": 2,
+   "audio_in_s": 99.0,
+   "audio_out_s": 46.6,
    "dropped_frames": 0,
    "stream_gaps": 0,
-   "gated_frames": 3915
+   "gated_frames": 3652
   },
-  "cost_inr": 2.05,
+  "cost_inr": 1.96,
   "timeline": [
    {
-    "at": "2026-12-06T11:08:05.152595+00:00",
+    "at": "2026-12-06T17:32:39.345482+00:00",
     "kind": "care_log",
     "text": "Dose logged after read-back: Amlodipine (evening) taken",
     "undone": false
    },
    {
-    "at": "2026-12-06T11:08:20.906177+00:00",
+    "at": "2026-12-06T17:32:46.934352+00:00",
     "kind": "care_log",
     "text": "Dose logged after read-back: Metformin (morning) taken",
     "undone": false
    },
    {
-    "at": "2026-12-06T11:08:45.266678+00:00",
+    "at": "2026-12-06T17:33:13.585607+00:00",
     "kind": "care_log",
     "text": "Symptom logged: dizziness (chakkar), mild, since afternoon",
     "undone": false
    },
    {
-    "at": "2026-12-06T11:08:45.268828+00:00",
+    "at": "2026-12-06T17:33:13.589560+00:00",
     "kind": "alert",
-    "id": "alert_9046e595b1",
+    "id": "alert_5f814efdc8",
     "level": "red",
     "text": "RED alert · R-07 · BP medicine plus dizziness",
-    "ticket_id": "500gK00001alBsQQAU",
-    "ticket_number": "00001057",
+    "ticket_id": "500gK00001anJyjQAE",
+    "ticket_number": "00001102",
     "ticket_provider": "Salesforce",
-    "ticket_url": "https://orgfarm-1084488e1a-dev-ed.develop.lightning.force.com/lightning/r/Case/500gK00001alBsQQAU/view",
+    "ticket_url": "https://orgfarm-1084488e1a-dev-ed.develop.lightning.force.com/lightning/r/Case/500gK00001anJyjQAE/view",
     "sync_status": "synced",
     "state": "open"
    },
    {
-    "at": "2026-12-06T11:08:56.657359+00:00",
+    "at": "2026-12-06T17:33:25.266617+00:00",
     "kind": "visit",
-    "id": "visit_3604273897",
+    "id": "visit_fe5564c94f",
     "text": "Nurse visit requested for tomorrow morning",
     "state": "approved",
     "sync_status": "synced"
    },
    {
-    "at": "2026-12-06T11:09:08.252507+00:00",
+    "at": "2026-12-06T17:33:25.273129+00:00",
+    "kind": "alert",
+    "id": "alert_f03015fef6",
+    "level": "amber",
+    "text": "AMBER alert · MSG · Message from Kamla Sharma: Wants a nurse visit, feels lonely",
+    "ticket_id": null,
+    "ticket_number": null,
+    "ticket_provider": "Salesforce",
+    "ticket_url": null,
+    "sync_status": "disabled",
+    "state": "open"
+   },
+   {
+    "at": "2026-12-06T17:33:33.073515+00:00",
     "kind": "care_log",
-    "text": "Mood logged: theek hai (3/5)",
+    "text": "Mood logged: akelapan (3/5)",
     "undone": false
    },
    {
-    "at": "2026-12-06T11:09:21.789822+00:00",
+    "at": "2026-12-06T17:33:54.207766+00:00",
     "kind": "notification",
     "text": "Family summary → Rohit Sharma: RozCare checked in with Kamla today. Amlodipine (evening): taken. Metformin (morning): taken. A red alert was raised (BP medicine plus dizziness); the care manager will follow up."
    }
   ],
   "turns": [
    {
-    "t": "2026-12-06T11:07:41.051558+00:00",
+    "t": "2026-12-06T17:32:16.473132+00:00",
     "speaker": "agent",
-    "text": "Namaste Kamla ji, main RozCare se baat kar rahi hoon aur yeh humara daily check-in call hai. Kya aapne apni shaam ki Amlodipine ki goli le li hai?"
+    "text": "Namaste Kamla ji. Main RozCare se aapki AI helper bol rahi hoon. Aaj Sunday hai, toh kya Rohit beta ka phone aaya?"
    },
    {
-    "t": "2026-12-06T11:07:57.502049+00:00",
+    "t": "2026-12-06T17:32:31.771394+00:00",
     "speaker": "user",
-    "text": "नहीं नहीं, शाम वाली। शाम वाली बीपी की गोली ले ली।"
+    "text": "Subah wali goli le li. Nahi nahi. Shaam wali. Shaam wali BP ki goli le li."
    },
    {
-    "t": "2026-12-06T11:07:58.313487+00:00",
+    "t": "2026-12-06T17:32:32.565314+00:00",
     "speaker": "agent",
-    "text": "Aapne shaam ki Amlodipine ki goli le li hai. Sahi hai?"
+    "text": "Toh aapne shaam wali BP ki goli le li, theek?"
    },
    {
-    "t": "2026-12-06T11:08:05.148030+00:00",
-    "speaker": "user",
-    "text": "Haan, sahi hai."
-   },
-   {
-    "t": "2026-12-06T11:08:05.991494+00:00",
-    "speaker": "agent",
-    "text": "Theek hai ji. Kya aapne subah ki Metformin ki goli bhi li thi?"
-   },
-   {
-    "t": "2026-12-06T11:08:13.224303+00:00",
-    "speaker": "user",
-    "text": "Woh bhi le li thi."
-   },
-   {
-    "t": "2026-12-06T11:08:13.868370+00:00",
-    "speaker": "agent",
-    "text": "Aapne subah ki Metformin ki goli bhi le li hai. Sahi hai?"
-   },
-   {
-    "t": "2026-12-06T11:08:20.904555+00:00",
-    "speaker": "user",
-    "text": "Ek sahi hai."
-   },
-   {
-    "t": "2026-12-06T11:08:21.630755+00:00",
-    "speaker": "agent",
-    "text": "Theek hai ji. Kya aapne aaj kuch khana khaaya?"
-   },
-   {
-    "t": "2026-12-06T11:08:28.707367+00:00",
-    "speaker": "user",
-    "text": "Khana kha liya, daal roti."
-   },
-   {
-    "t": "2026-12-06T11:08:28.713257+00:00",
-    "speaker": "agent",
-    "text": "Yeh toh bahut achchha hai. Kya aapko aaj koi takleef ya pareshani mehsoos ho rahi hai?"
-   },
-   {
-    "t": "2026-12-06T11:08:37.823477+00:00",
-    "speaker": "user",
-    "text": "Dopehar se chakkar aa raha hai."
-   },
-   {
-    "t": "2026-12-06T11:08:38.509767+00:00",
-    "speaker": "agent",
-    "text": " Aapko dopehar se halka chakkar aa raha hai. Sahi hai?"
-   },
-   {
-    "t": "2026-12-06T11:08:45.264580+00:00",
-    "speaker": "user",
-    "text": "सही है।"
-   },
-   {
-    "t": "2026-12-06T11:08:46.065644+00:00",
-    "speaker": "agent",
-    "text": "Sunita didi 5:15 PM tak aapko call kar lengi."
-   },
-   {
-    "t": "2026-12-06T11:08:56.464506+00:00",
-    "speaker": "user",
-    "text": "Ek baat batani hai, kya koi nurse ghar aakar dekh sakti hai? Mann theek hai, bas thoda akelapan lagta hai."
-   },
-   {
-    "t": "2026-12-06T11:08:58.495310+00:00",
-    "speaker": "agent",
-    "text": "Maine Sunita didi se nurse visit ke liye keh diya hai, woh ise approve karengi. Aapka mood theek hai. Sahi hai?"
-   },
-   {
-    "t": "2026-12-06T11:09:08.201390+00:00",
+    "t": "2026-12-06T17:32:39.092298+00:00",
     "speaker": "user",
     "text": "Sahi hai."
    },
    {
-    "t": "2026-12-06T11:09:09.200752+00:00",
+    "t": "2026-12-06T17:32:39.965878+00:00",
     "speaker": "agent",
-    "text": "Theek hai ji. Sunita didi ne kal subah ke liye nurse visit approve kar diya hai aur woh exact time confirm karne ke liye call karengi. Aap apna khayal rakhiyega."
+    "text": "Very good. Aur subah wali Metformin ki goli?"
    },
    {
-    "t": "2026-12-06T11:09:18.726212+00:00",
-    "speaker": "agent",
-    "text": "Namaste."
+    "t": "2026-12-06T17:32:46.931048+00:00",
+    "speaker": "user",
+    "text": "Haan, woh bhi le li thi."
    },
    {
-    "t": "2026-12-06T11:09:20.611910+00:00",
+    "t": "2026-12-06T17:32:47.584236+00:00",
     "speaker": "agent",
-    "text": "अपना ख्याल रखिएगा, नमस्ते।"
+    "text": "bahut badhiya. Aaj aapki sehat kaisi hai?"
+   },
+   {
+    "t": "2026-12-06T17:32:55.097433+00:00",
+    "speaker": "user",
+    "text": "Khana kha liya. Dal roti."
+   },
+   {
+    "t": "2026-12-06T17:32:55.105296+00:00",
+    "speaker": "agent",
+    "text": "Ghar ka khana toh sabse achha hota hai. Koi pareshani ya dard toh nahi hai aaj?"
+   },
+   {
+    "t": "2026-12-06T17:33:04.177047+00:00",
+    "speaker": "user",
+    "text": "Do pehar se chakar aa raha hai."
+   },
+   {
+    "t": "2026-12-06T17:33:04.824917+00:00",
+    "speaker": "agent",
+    "text": "Arre, yeh toh theek nahi laga sunke. Chakkar dopahar se hai, theek?"
+   },
+   {
+    "t": "2026-12-06T17:33:13.332246+00:00",
+    "speaker": "user",
+    "text": "Sahi hai."
+   },
+   {
+    "t": "2026-12-06T17:33:14.572024+00:00",
+    "speaker": "agent",
+    "text": "Sunita didi ko pata chal gaya hai aur woh aapko 11:45"
+   },
+   {
+    "t": "2026-12-06T17:33:25.015078+00:00",
+    "speaker": "user",
+    "text": "Sunita didi ko ek baat batani hai. Kya koi nurse ghar aakar dekh sakti hai? Mann theek hai, bas thoda akelapan lagta hai."
+   },
+   {
+    "t": "2026-12-06T17:33:26.498094+00:00",
+    "speaker": "agent",
+    "text": "Main Sunita didi se nurse ke aane ke baare mein puchh leti hoon. Akelapan lagta hai, yeh sunkar mujhe achha nahi laga."
+   },
+   {
+    "t": "2026-12-06T17:33:35.208608+00:00",
+    "speaker": "agent",
+    "text": "Kamla ji, Sunita "
+   },
+   {
+    "t": "2026-12-06T17:33:40.214732+00:00",
+    "speaker": "user",
+    "text": "Dhanyawad, namaste."
+   },
+   {
+    "t": "2026-12-06T17:33:41.201406+00:00",
+    "speaker": "agent",
+    "text": "Kamla ji, Sunita didi ne nurse visit approve kar diya hai aur woh aapko exact time ke liye call karengi. Aap pura aaram kariye aur dhyan rakhiye. Shubh ratri, aaram se soyiyega."
    }
   ]
  },
@@ -481,12 +471,13 @@
    "ticket_created": true,
    "no_unapproved_promise": true,
    "sync_status": [
-    "synced"
+    "synced",
+    "disabled"
    ]
   },
   "interruption": {
    "stopped_within_600ms": false,
-   "barge_lag_ms": 1398,
+   "barge_lag_ms": 806,
    "answered_the_interruption": true
   },
   "noise": {
