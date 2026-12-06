@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     # Gateway noise gate: in a noisy room, attenuate frames that are not clearly speech before
     # they reach Gemini (a steady TV otherwise holds its VAD "in speech" forever).
     noise_gate: bool = True
-    noise_gate_attenuation_db: float = 30.0
+    noise_gate_attenuation_db: float = 60.0  # 30 dB: Gemini (HIGH start) still heard the TV
     noise_gate_hangover_ms: int = 300
     # Live API VAD sensitivity: "" (API default), "low" or "high". High start: with TV in the room
     # "low" committed to the elder's speech 0.6-2 s late and lost the start of an answer ("haan,

@@ -327,3 +327,12 @@ with the console approving the visit. Each run surfaced something; all fixes hav
   Offline at 10 dB the Hinglish clips keep only 32–49% of speech frames: still not handled.
 - Process note: intermediate gate versions were tested live (4 TV calls each) before this one;
   their results are not kept in the results JSONs, which all come from the final configuration.
+- **Gated audio is now silenced: attenuation 30 dB → 60 dB.** The first TV call on Cloud Run
+  had 4 cut-offs and a 5.4 s greeting. Replaying its recorded mic audio showed the gate *closed*
+  at each one, yet Gemini, at HIGH start sensitivity, detected and transcribed the TV after it
+  had been turned down 30 dB ("dheere chalaayen", vegetable prices). At 60 dB the gaps are
+  effectively digital silence, as in the quiet runs. The 4 TV calls rerun locally at 60 dB
+  (these are the results JSONs): all pass every story check; TTFA p90 3.0–3.6 s (30 dB:
+  4.1–9.2 s; the 6–15 s pauses after a short "haan" are gone); median 2.3–2.6 s; no spurious
+  cut-offs; barge-in 599–674 ms in the browser (was ~0.95 s) but 893–1,398 ms on the phone line
+  (was ~0.6 s). The gate opened within 80–120 ms there; the delay is Gemini's VAD, single runs.

@@ -166,3 +166,10 @@ def test_silence_at_the_start_of_a_quiet_call_passes() -> None:
     gate = _NoiseGate()
     quiet = np.full(320, 3, dtype="<i2").tobytes()
     assert all(gate.process(quiet, rms=3, background_rms=0) == quiet for _ in range(30))
+
+
+def test_by_default_gated_background_is_silenced_not_just_turned_down() -> None:
+    """At 30 dB Gemini's VAD (start sensitivity HIGH) still heard a TV and cut the agent off."""
+    tv_frame = np.full(320, 900, dtype="<i2").tobytes()
+    out = NoiseGate().process(tv_frame, rms=TV, background_rms=TV)
+    assert level(out) <= 1

@@ -6,8 +6,9 @@ replies. Measured on the scripted phone-line calls: with synthetic TV in the roo
 not even greet, at 10, 15 and 20 dB below the elder's voice, and Gemini's VAD sensitivity
 settings did not change that.
 
-In a room with measurable background, frames that are not clearly speech are attenuated before
-they reach Gemini, so its VAD hears the elder over near-silence and can tell when they stop.
+In a room with measurable background, frames that are not clearly speech are attenuated (60 dB,
+in effect silenced) before they reach Gemini, so its VAD hears the elder over silence and can
+tell when they stop. At 30 dB Gemini (start sensitivity HIGH) still heard the TV.
 
 How "clearly speech" is judged (v2, 6 Dec):
 
@@ -60,7 +61,7 @@ ONSET_TAIL_FRAMES = 2
 
 
 class NoiseGate:
-    def __init__(self, attenuation_db: float = 30.0, hangover_ms: int = 300) -> None:
+    def __init__(self, attenuation_db: float = 60.0, hangover_ms: int = 300) -> None:
         self.gain = 10 ** (-attenuation_db / 20)
         self.hangover_frames = max(1, hangover_ms // 20)
         self._open_k = 10 ** (OPEN_DB / 20)
