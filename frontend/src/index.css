@@ -2,30 +2,35 @@
 @import '@fontsource-variable/noto-sans-devanagari';
 @import 'tailwindcss';
 
-/* Techjays palette, plus the neutrals and one status red the console needs */
+/* Clinical palette: near-white page, white rounded cards, a deep blue-teal primary, warm yellow
+   for the one suggestion that needs attention, and standard status colours. */
 @theme {
   --font-sans:
     'Inter Variable', 'Noto Sans Devanagari Variable', ui-sans-serif, system-ui, -apple-system,
     'Segoe UI', sans-serif;
 
   --color-ground: #ffffff;
-  --color-indigo: #6872ff;
-  --color-indigo-deep: #4f58e8;
-  --color-navy: #191a42;
-  --color-navy-deep: #10112e;
-  --color-ink: #121212;
-  --color-amber: #e3a03c;
-  --color-amber-ink: #8a5a12;
-  --color-teal: #1fa98a;
-  --color-teal-ink: #11694f;
-  --color-critical: #d4432e;
-  --color-critical-ink: #9f2f1f;
-  --color-canvas: #f4f5fa;
-  --color-line: #e7e8f1;
-  --color-muted: #6b6e8f;
+  --color-primary: #155e80;
+  --color-primary-deep: #0e4058;
+  --color-accent: #e8f4fa; /* pale primary: hover and active backgrounds */
+  --color-ink: #14171f;
+  --color-night: #111827;
+  --color-amber: #f59e0b;
+  --color-amber-ink: #b45309;
+  --color-suggestion: #fef3c7;
+  --color-teal: #10b981;
+  --color-teal-ink: #047857;
+  --color-critical: #ef4444;
+  --color-critical-ink: #b91c1c;
+  --color-coral: #ff8a52;
+  --color-canvas: #fafafa;
+  --color-subtle: #f3f4f6;
+  --color-line: #e5e7eb;
+  --color-muted: #6b7280;
 
-  --shadow-card: 0 1px 2px rgb(25 26 66 / 0.04), 0 6px 20px -8px rgb(25 26 66 / 0.08);
-  --shadow-lift: 0 2px 4px rgb(25 26 66 / 0.06), 0 18px 40px -12px rgb(25 26 66 / 0.18);
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08);
+  --shadow-lift: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-soft: 0 2px 15px -3px rgb(0 0 0 / 0.07), 0 10px 20px -2px rgb(0 0 0 / 0.04);
 
   --animate-ripple: ripple 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
   --animate-breathe: breathe 3.2s ease-in-out infinite;
@@ -76,7 +81,7 @@ body {
 /* thin, quiet scrollbars inside panels */
 .scroll-quiet {
   scrollbar-width: thin;
-  scrollbar-color: rgb(25 26 66 / 0.15) transparent;
+  scrollbar-color: rgb(20 23 31 / 0.15) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

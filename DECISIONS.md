@@ -197,3 +197,17 @@ with the console approving the visit. Each run surfaced something; all fixes hav
 - **The greeting ends with a question** (the first medicine question, or the next topic when no
   medicine is due); two greetings had ended with no question, leaving the elder waiting.
 
+## 2026-12-06 — UI restyled after the enyihealth frontend (user-approved exception)
+
+- **Exception to the clean-room rule, approved by the user for the visual style only.** The user
+  asked for RozCare's UI to look like their enyihealth frontend and gave access to that repo. Its
+  design language was read (Tailwind tokens, layout shell, dashboard and call-screen components);
+  no files, assets, logos or code were copied. RozCare's components were rewritten by hand.
+- **Palette changed from the Techjays colours** in the brief to that style: near-white page
+  (#fafafa), white rounded-xl cards with soft shadows, a deep blue-teal primary (#155e80), warm
+  yellow for the one suggestion needing attention, standard status colours. Requested by the user.
+- **Layout:** white left sidebar (nav with descriptions, status chips, care manager), page header
+  card, a "needs attention" suggestion card, "Today's snapshot" metric cards, today's calls as a
+  table, alerts beside it, then the call timeline and call quality, then recent calls. The elder
+  call page is a dark call screen with a status badge, large captions and round controls.
+

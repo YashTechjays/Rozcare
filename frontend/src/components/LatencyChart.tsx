@@ -5,7 +5,7 @@ const WIDTH = 340
 const HEIGHT = 168
 const PAD = { top: 16, right: 6, bottom: 22, left: 32 }
 const TARGET_MS = 1000
-const INK = '#191a42'
+const INK = '#14171f'
 
 type Props = { turns: LatencyTurn[] }
 
@@ -15,7 +15,7 @@ export default function LatencyChart({ turns }: Props) {
   const replies = turns.filter((t) => t.source === 'rms' || t.source === 'vad')
   if (replies.length === 0) {
     return (
-      <div className="flex h-[168px] items-center justify-center rounded-[3px] bg-canvas text-[13px] text-muted">
+      <div className="flex h-[168px] items-center justify-center rounded-xl bg-canvas text-[13px] text-muted">
         No replies measured yet
       </div>
     )
@@ -66,7 +66,7 @@ export default function LatencyChart({ turns }: Props) {
           return (
             <g key={t.turn} onMouseEnter={() => setHover(i)}>
               <rect x={PAD.left + i * slot} y={PAD.top} width={slot} height={plotH} fill="transparent" />
-              <path d={path} fill="#6872ff" fillOpacity={hover != null && hover !== i ? 0.35 : 1} className="transition-[fill-opacity]" />
+              <path d={path} fill="#155e80" fillOpacity={hover != null && hover !== i ? 0.35 : 1} className="transition-[fill-opacity]" />
               {i % labelEvery === 0 && (
                 <text x={x + barW / 2} y={HEIGHT - 6} textAnchor="middle" fontSize={9} fill={INK} fillOpacity={0.45}>
                   {t.turn}
@@ -80,7 +80,7 @@ export default function LatencyChart({ turns }: Props) {
       <figcaption className="mt-1 text-center text-[10.5px] text-muted">turn</figcaption>
       {active && (
         <div
-          className="pointer-events-none absolute -top-2 z-10 w-max max-w-52 -translate-x-1/2 -translate-y-full rounded-[3px] bg-navy px-3 py-2 text-[11.5px] text-white shadow-lift"
+          className="pointer-events-none absolute -top-2 z-10 w-max max-w-52 -translate-x-1/2 -translate-y-full rounded-lg bg-ink px-3 py-2 text-[11.5px] text-white shadow-lift"
           style={{ left: `${((PAD.left + (hover! + 0.5) * slot) / WIDTH) * 100}%` }}
         >
           <div className="font-semibold tabular-nums">

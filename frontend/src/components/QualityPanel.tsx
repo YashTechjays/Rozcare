@@ -2,12 +2,12 @@ import { Download, ExternalLink, FileText, Gauge, Info, Ticket } from 'lucide-re
 import type { AppConfig, CallDetail } from '../lib/api.ts'
 import { syncLabel } from '../lib/format.ts'
 import LatencyChart from './LatencyChart.tsx'
-import { Card, Empty, Pill, Stat } from './ui.tsx'
+import { Card, CardHeader, Empty, Pill, Stat } from './ui.tsx'
 
 export default function QualityPanel({ detail, config }: { detail: CallDetail | null; config: AppConfig | null }) {
   if (!detail) {
     return (
-      <Card title="Call quality" icon={Gauge} className="min-h-0" flush>
+      <Card title="Call quality" icon={Gauge} className="min-h-0 flex-1" flush>
         <Empty icon={Gauge} title="No call selected">
           Latency per turn, barge-ins and cost appear here for the selected call.
         </Empty>
@@ -18,14 +18,15 @@ export default function QualityPanel({ detail, config }: { detail: CallDetail | 
   const turns = detail.call.latency_turns ?? []
   const rates = config?.cost_rates
   return (
-    <section className="flex min-h-0 flex-col rounded-[3px] border border-line bg-white shadow-card">
-      <header className="flex min-h-12 items-center gap-2 border-b border-line px-5 py-3 text-[13px] font-semibold text-navy">
-        <Gauge className="size-4 text-indigo" strokeWidth={2.2} aria-hidden /> Call quality
-        {detail.live && <span className="ml-auto text-[11px] font-medium text-muted">updates at hang-up</span>}
-      </header>
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card">
+      <CardHeader
+        title="Call quality"
+        icon={Gauge}
+        action={detail.live && <span className="text-xs font-medium text-muted">updates at hang-up</span>}
+      />
       <div className="scroll-quiet min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
         <div>
-          <div className="text-[11px] font-semibold tracking-wide text-muted uppercase">Time to first audio</div>
+          <div className="text-xs font-medium tracking-wide text-muted uppercase">Time to first audio</div>
           <div className="mt-2 grid grid-cols-2 gap-4">
             <Stat emphasis label="Median" value={q?.ttfa_median_ms} unit="ms" note={`${q?.turns_measured ?? 0} replies measured`} />
             <Stat emphasis label="p90" value={q?.ttfa_p90_ms} unit="ms" note="9 in 10 replies faster" />
@@ -64,7 +65,7 @@ export default function QualityPanel({ detail, config }: { detail: CallDetail | 
         )}
 
         <div className="border-t border-line pt-5">
-          <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+          <div className="mb-2.5 flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted uppercase">
             <Ticket className="size-3.5" aria-hidden /> Freshdesk sync
           </div>
           {detail.alerts.length === 0 ? (
@@ -74,12 +75,12 @@ export default function QualityPanel({ detail, config }: { detail: CallDetail | 
               {detail.alerts.map((a) => {
                 const sync = syncLabel(a.sync_status)
                 return (
-                  <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-[3px] bg-canvas px-3 py-2 text-[13px]">
-                    <span className="font-semibold text-navy">{a.rule_id}</span>
+                  <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-subtle px-3 py-2 text-sm">
+                    <span className="font-semibold text-ink">{a.rule_id}</span>
                     <Pill tone={sync.tone}>{sync.text}</Pill>
                     {a.ticket_url && (
                       <a
-                        className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-indigo-deep hover:underline"
+                        className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-primary-deep hover:underline"
                         href={a.ticket_url}
                         target="_blank"
                         rel="noreferrer"
@@ -97,7 +98,7 @@ export default function QualityPanel({ detail, config }: { detail: CallDetail | 
 
         {detail.trace && Object.keys(detail.trace).length > 0 && (
           <div className="border-t border-line pt-5">
-            <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+            <div className="mb-2.5 flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted uppercase">
               <FileText className="size-3.5" aria-hidden /> Debug log
             </div>
             <div className="flex flex-wrap gap-2">
@@ -114,7 +115,7 @@ export default function QualityPanel({ detail, config }: { detail: CallDetail | 
                       key={kind}
                       href={detail.trace[kind]}
                       download
-                      className="inline-flex items-center gap-1.5 rounded-full bg-canvas px-3 py-1.5 text-[12px] font-semibold text-navy ring-1 ring-line ring-inset transition hover:bg-indigo/10 hover:text-indigo-deep"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-accent hover:text-primary"
                     >
                       <Download className="size-3.5" aria-hidden /> {label}
                     </a>

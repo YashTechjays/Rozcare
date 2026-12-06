@@ -17,6 +17,7 @@ export default function AlertQueue({ alerts, onVisit, onAlert, onRetry, onSelect
     <Card
       title="Needs attention"
       icon={TriangleExclamationPoint}
+      iconTone="text-coral"
       action={open.length > 0 && <Pill tone="amber">{open.length} open</Pill>}
       flush
     >
@@ -41,7 +42,7 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
   const pending = a.visits?.find((v) => v.state === 'pending_approval')
   return (
     <article
-      className={`animate-rise overflow-hidden rounded-[3px] ring-1 ring-inset ${
+      className={`animate-rise overflow-hidden rounded-xl ring-1 ring-inset ${
         red ? 'bg-critical/[0.035] ring-critical/20' : 'bg-amber/[0.05] ring-amber/25'
       }`}
     >
@@ -51,7 +52,7 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
           <Avatar name={a.elder_name ?? 'Elder'} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-[14px] font-semibold text-navy">{a.elder_name}</span>
+              <span className="truncate text-[14px] font-semibold text-ink">{a.elder_name}</span>
               <Pill tone={red ? 'red' : 'amber'}>
                 {a.level.toUpperCase()} · {a.rule_id}
               </Pill>
@@ -59,7 +60,7 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
             <p className="mt-0.5 text-[13.5px] font-medium text-ink">{a.reason}</p>
             <p className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-muted">
               <Clock className="size-3.5" aria-hidden /> Callback promised by{' '}
-              <span className="font-semibold text-navy">{a.callback_by}</span>
+              <span className="font-semibold text-ink">{a.callback_by}</span>
             </p>
           </div>
         </div>
@@ -72,7 +73,7 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
             href={a.ticket_url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 text-[12px] font-semibold text-indigo-deep hover:underline"
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary-deep hover:underline"
           >
             Ticket #{a.freshdesk_ticket_id} <ExternalLink className="size-3" aria-hidden />
           </a>
@@ -85,10 +86,10 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
       </div>
 
       {pending && (
-        <div className="mx-4 mb-3 rounded-[3px] bg-white p-3 ring-1 ring-amber/40 ring-inset">
+        <div className="mx-4 mb-3 rounded-lg bg-white p-3 ring-1 ring-amber/40 ring-inset">
           <div className="flex items-center gap-2 text-[13px]">
             <House className="size-4 text-amber-ink" aria-hidden />
-            <span className="font-semibold capitalize text-navy">{pending.kind}</span>
+            <span className="font-semibold capitalize text-ink">{pending.kind}</span>
             <span className="text-muted">· {pending.proposed_time}</span>
           </div>
           <p className="mt-0.5 text-[11.5px] text-amber-ink">Waiting for your approval. The elder has been told it is not booked yet.</p>
@@ -104,7 +105,7 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
       )}
 
       {a.state === 'open' && (
-        <div className="flex items-center gap-1 border-t border-navy/[0.06] px-2 py-1.5">
+        <div className="flex items-center gap-1 border-t border-ink/[0.06] px-2 py-1.5">
           <Button size="sm" tone="ghost" icon={Check} onClick={() => onAlert(a.id, 'approve')}>
             Acknowledge
           </Button>
