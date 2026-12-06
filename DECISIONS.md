@@ -295,3 +295,35 @@ with the console approving the visit. Each run surfaced something; all fixes hav
 - **TV results are reported as they came out, not tuned further on deadline day.** Quiet calls
   pass every check; at 15 dB TV the agent sometimes mishears short answers and corrections.
 - **Test check renamed** "Freshdesk ticket created" → "CRM ticket created" (provider-neutral).
+
+## 2026-12-06 — Noise gate v2 and VAD start sensitivity: TV calls now pass the story
+
+- **Root cause of the TV failures: the v1 gate cut the elder, not too little TV.** Replaying the
+  scripted clips + TV through TurnTimer + NoiseGate offline: at 15 dB the fixed 7× gate passed
+  only 25–41% of the elder's speech frames in browser audio (60–79% through the phone line) and
+  0% at 10 dB, so Gemini heard fragments ("haan, sahi hai" lost; TV lines transcribed as the
+  elder). It had been tuned on the phone path only. TV leaked 1–3% of the time, which was fine.
+- **Why one fixed margin cannot work:** relative to the background estimate, TV peaks (p99,
+  100 ms smoothed) sit ~+5 dB in a browser (music bed) but ~+12 dB through the phone band-pass,
+  while the elder's quieter quarter sits at +10 / +12 dB. So the gate now **learns the TV's own
+  peaks**: p95 of the smoothed level of frames it kept closed; open at +3 dB for 80 ms, hold at
+  −2 dB, ceiling bounded to 1.5–5× background (the cap stops a runaway where gated speech raises
+  the ceiling), 100 ms smoothing, a clearly loud single frame passes at once (word onsets).
+- **Call start:** the first 0.5 s is held back unless near-silent and the gate is strict until it
+  has learned the TV. Before, 1–7 s of TV passed at call start; Gemini took it as the elder
+  talking and held the greeting (6–11 s). Every TV-only gate opening in the replays was this.
+- **VAD start sensitivity LOW → HIGH.** Cross-correlating the clips against the recorded mic
+  audio showed Gemini committing to the elder's speech 0.6–2 s late in browser TV calls (0.25 s
+  on the phone path), worst on the first answer, which starts with a short "haan,": the start
+  of the correction ("subah wali... nahi nahi") was never heard. LOW had been chosen to ignore TV
+  bursts; the new gate keeps those out instead.
+- **Tried and rejected:** frame-level hysteresis (held open by TV on the phone path), a fixed
+  envelope margin (same trade as v1), open +4 dB (collapsed at 10 dB).
+- **Live result, full matrix at 15 dB (one run each, fresh backend, live Salesforce):** 8/8
+  calls pass correction, R-07, Case, no unapproved promise and answering the interruption (v1:
+  4/8). Quiet calls unchanged (median ~2.2 s, barge-in 480–537 ms). Still weak with TV: barge-in
+  stops in 0.9–1.0 s in the browser (0.6 s phone); a short "haan, sahi hai" is sometimes missed,
+  leaving a 6–15 s pause before the agent goes on (p90 4–9 s); one phone greeting took 7.4 s.
+  Offline at 10 dB the Hinglish clips keep only 32–49% of speech frames: still not handled.
+- Process note: intermediate gate versions were tested live (4 TV calls each) before this one;
+  their results are not kept in the results JSONs, which all come from the final configuration.

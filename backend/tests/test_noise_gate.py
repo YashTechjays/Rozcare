@@ -1,9 +1,21 @@
 import numpy as np
 
-from app.live.noise_gate import NoiseGate
+from app.live.noise_gate import WARMUP_FRAMES
+from app.live.noise_gate import NoiseGate as _NoiseGate
 
 FRAME = np.full(320, 1000, dtype="<i2").tobytes()  # 20 ms at 16 kHz
 TV = 300.0  # background median RMS in a room with a TV on
+
+
+SILENCE = bytes(640)
+
+
+def NoiseGate(**kwargs: float) -> _NoiseGate:  # noqa: N802 - reads like the class in the tests
+    """A gate past its call-start warm-up (the first 0.5 s, which it holds back on purpose)."""
+    gate = _NoiseGate(**kwargs)
+    for _ in range(WARMUP_FRAMES):
+        gate.process(SILENCE, rms=0.0, background_rms=0.0)
+    return gate
 
 
 def level(frame: bytes) -> float:
@@ -25,17 +37,17 @@ def test_background_level_frames_are_attenuated_by_30_db() -> None:
 
 def test_sustained_speech_opens_the_gate_and_holds_it_for_the_hangover() -> None:
     gate = NoiseGate(hangover_ms=100)  # 5 frames
-    for _ in range(5):  # background level fills the 100 ms envelope
+    for _ in range(80):  # 1.6 s of background: the gate learns how loud it gets
         gate.process(FRAME, rms=TV, background_rms=TV)
     speech = [gate.process(FRAME, rms=12 * TV, background_rms=TV) == FRAME for _ in range(10)]
-    assert all(speech[1:])  # open by the second frame of speech
+    assert all(speech)  # the loud onset passes at once, then the gate opens
     tail = [gate.process(FRAME, rms=TV, background_rms=TV) == FRAME for _ in range(12)]
     assert tail[0] and not any(tail[-3:])  # the hangover passes, then the gate closes
 
 
 def test_a_dip_inside_a_word_keeps_the_gate_open() -> None:
     gate = NoiseGate(hangover_ms=0)
-    for _ in range(5):
+    for _ in range(80):
         gate.process(FRAME, rms=TV, background_rms=TV)
     for _ in range(5):
         gate.process(FRAME, rms=12 * TV, background_rms=TV)
@@ -45,7 +57,7 @@ def test_a_dip_inside_a_word_keeps_the_gate_open() -> None:
 
 def test_a_loud_word_onset_passes_at_once() -> None:
     gate = NoiseGate()
-    for _ in range(5):
+    for _ in range(80):
         gate.process(FRAME, rms=TV, background_rms=TV)
     assert gate.process(FRAME, rms=20 * TV, background_rms=TV) == FRAME
 
@@ -54,8 +66,10 @@ def test_the_learned_ceiling_is_capped_so_speech_cannot_lock_the_gate_shut() -> 
     gate = NoiseGate()
     gate._learned = 50 * TV  # as if the elder's speech had been learned as background
     assert gate.ceiling(TV) == 5 * TV
-    gate._learned = 0.0  # nothing learned yet: never below 1.5x the background
+    gate._learned = 0.1 * TV  # a near-silent background: never below 1.5x its level
     assert gate.ceiling(TV) == 1.5 * TV
+    gate._learned = 0.0  # nothing learned yet: assume the loudest until the gate has learned
+    assert gate.ceiling(TV) == 5 * TV
 
 
 def test_a_talkative_elder_in_a_quiet_room_is_never_gated() -> None:
@@ -131,3 +145,24 @@ def test_tv_alone_rarely_opens_the_gate() -> None:
         ok = gate.process(frame, rms, timer.background_rms) == frame
         passed += ok and i >= 500
     assert passed <= 0.1 * 1000, passed
+
+
+def test_a_tv_at_the_start_of_the_call_is_held_back_while_the_gate_learns_it() -> None:
+    """Regression: the first ~1 s (browser) to ~7 s (phone line) of TV used to pass while the
+    background estimate warmed up; Gemini took it for the elder talking and held the greeting."""
+    from app.metrics import TurnTimer
+
+    timer, gate = TurnTimer(), _NoiseGate()
+    rng = np.random.default_rng(4)
+    passed = 0
+    for _ in range(150):  # the first 3 s of a call with a bursty TV on
+        frame = rng.normal(0, rng.choice([150, 300, 600, 1200]), 320).astype("<i2").tobytes()
+        rms = timer.on_user_audio(frame)
+        passed += gate.process(frame, rms, timer.background_rms) == frame
+    assert passed <= 5, passed
+
+
+def test_silence_at_the_start_of_a_quiet_call_passes() -> None:
+    gate = _NoiseGate()
+    quiet = np.full(320, 3, dtype="<i2").tobytes()
+    assert all(gate.process(quiet, rms=3, background_rms=0) == quiet for _ in range(30))

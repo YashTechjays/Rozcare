@@ -36,9 +36,10 @@ class Settings(BaseSettings):
     noise_gate: bool = True
     noise_gate_attenuation_db: float = 30.0
     noise_gate_hangover_ms: int = 300
-    # Live API VAD sensitivity: "" (API default), "low" or "high". Low start + 300 ms prefix keeps
-    # short TV bursts from cutting the agent off; quiet-room barge-in still stops in ~0.5 s.
-    live_vad_start_sensitivity: str = "low"
+    # Live API VAD sensitivity: "" (API default), "low" or "high". High start: with TV in the room
+    # "low" committed to the elder's speech 0.6-2 s late and lost the start of an answer ("haan,
+    # subah wali... nahi nahi" -> only the end heard). The noise gate keeps TV bursts out instead.
+    live_vad_start_sensitivity: str = "high"
     live_vad_end_sensitivity: str = ""
     # Speech Gemini needs before it commits to "the user started talking" (0 = API default).
     # Higher values ignore short bursts (a loud TV syllable) at the cost of a later barge-in.

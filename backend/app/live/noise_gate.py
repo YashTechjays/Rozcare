@@ -22,14 +22,18 @@ How "clearly speech" is judged (v2, 6 Dec):
   elder) or too low for the phone (TV opened it).
 - **Hysteresis.** Once open, the gate stays open while the level is above ``HOLD_DB`` relative
   to that ceiling, then for the hangover, so syllable dips and word endings pass.
-- The ceiling is never below ``CEILING_MIN x`` nor above ``CEILING_CAP x`` the TurnTimer's background
-  level (``app.metrics.BACKGROUND_WINDOW``). The cap stops a runaway: speech the gate wrongly
-  kept closed would otherwise raise the ceiling and close it on more speech.
+- The ceiling is never below ``CEILING_MIN x`` nor above ``CEILING_CAP x`` the TurnTimer's
+  background level (``app.metrics.BACKGROUND_WINDOW``). The cap stops a runaway: speech the gate
+  wrongly kept closed would otherwise raise the ceiling and close it on more speech.
+- **Call start.** The first 0.5 s (no background estimate yet) is held back unless near-silent,
+  and until the gate has learned the background it uses the highest ceiling. Before, 1-7 s of TV
+  passed at the start of a call; Gemini took it for the elder talking and held the greeting.
 
 Measured offline on the scripted caller's clips mixed with the synthetic TV (scripts/test_caller,
-4 pause patterns each): elder speech frames passed 83-95% at 10-15 dB below the voice, browser
-and phone line (the v1 fixed 7x gate: 0-41% browser, 30-79% phone). TV alone passes 2-6% of
-frames in a browser and 8-16% through a phone line (v1: 1-3%).
+several pause patterns): at 15 dB below the voice, 88-96% of the elder's speech frames pass,
+browser and phone line (the v1 fixed 7x gate: 25-41% browser, 60-79% phone). TV alone passes
+3-5% of frames and no longer opens the gate on its own. At 10 dB: 71-86% for the Hindi clips,
+32-49% for the Hinglish ones (v1: 0-38%).
 """
 
 from __future__ import annotations
@@ -49,6 +53,7 @@ CEILING_MIN = 1.5  # x background
 CEILING_CAP = 5.0  # x background
 OPEN_DB = 3.0
 HOLD_DB = -2.0
+WARMUP_FRAMES = 25  # 0.5 s, as app.metrics.NOISE_WARMUP_FRAMES
 SUSTAIN_FRAMES = 4  # smoothed level above the open threshold this long (80 ms) opens the gate
 ONSET_DB = 6.0  # a single frame this far above the open threshold passes at once (word onsets)
 ONSET_TAIL_FRAMES = 2
@@ -69,14 +74,26 @@ class NoiseGate:
         self._open = False
         self._tail = 0
         self.gated_frames = 0
+        self._frames = 0
 
     def ceiling(self, background_rms: float) -> float:
-        """How loud the background itself gets (smoothed RMS), bounded by the background level."""
+        """How loud the background itself gets (smoothed RMS), bounded by the background level.
+        Until the gate has learned the background (the first second or so of a noisy call, while
+        the agent greets), it assumes the loudest: better to cut a "hello?" than to let a TV
+        convince Gemini the elder is talking, which holds back the greeting."""
+        if self._learned == 0.0:
+            return CEILING_CAP * background_rms
         return min(max(self._learned, CEILING_MIN * background_rms), CEILING_CAP * background_rms)
 
     def process(self, frame: bytes, rms: float, background_rms: float) -> bytes:
         """Pass ``frame`` through or attenuate it, given its RMS and the background level."""
         self._power.append(rms * rms)
+        self._frames += 1
+        if self._frames <= WARMUP_FRAMES and rms >= ACTIVE_ABOVE_RMS:
+            # No background estimate yet (app.metrics.NOISE_WARMUP_FRAMES): hold everything that
+            # is not near-silence; the agent speaks first, so nothing the elder says is lost.
+            self._noise.append(float(np.sqrt(np.mean(self._power))))
+            return self._attenuate(frame)
         if background_rms < ACTIVE_ABOVE_RMS:
             self._run = self._tail = 0
             self._open = False
@@ -108,6 +125,9 @@ class NoiseGate:
             return frame
 
         self._noise.append(envelope)
+        return self._attenuate(frame)
+
+    def _attenuate(self, frame: bytes) -> bytes:
         self.gated_frames += 1
         samples = len(frame) // 2
         x = np.frombuffer(frame[: samples * 2], dtype="<i2").astype(np.float32) * self.gain

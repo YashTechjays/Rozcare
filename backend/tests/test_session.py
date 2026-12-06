@@ -121,6 +121,8 @@ def test_barge_in_is_forwarded_and_counted() -> None:
     ]
 
     def speak(session: CallSession) -> None:
+        for _ in range(25):  # the mic streams from the start of the call: 0.5 s of silence
+            session.push_audio(bytes(len(SPEECH)))
         for _ in range(5):
             session.push_audio(SPEECH)
 
@@ -135,7 +137,7 @@ def test_barge_in_is_forwarded_and_counted() -> None:
     # mic audio reached the Live API as 16 kHz PCM blobs
     blobs = [s["audio"] for s in live.sent if "audio" in s]
     assert blobs and all(b.mime_type == "audio/pcm;rate=16000" for b in blobs)
-    assert b"".join(b.data for b in blobs) == SPEECH * 5
+    assert b"".join(b.data for b in blobs).endswith(SPEECH * 5)
     # streaming transcript chunks from the same speaker are merged
     assert ("user", "ruko ek minute") in [(t["speaker"], t["text"]) for t in session.transcript]
 
