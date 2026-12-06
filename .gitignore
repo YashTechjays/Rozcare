@@ -40,3 +40,6 @@ backend/logs/
 # Scripted test caller: generated audio and per-run recordings
 scripts/test_caller/.audio/
 scripts/test_caller/recordings/
+
+# Local build brief for Claude Code, kept out of the repo
+CLAUDE.md
