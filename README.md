@@ -298,5 +298,5 @@ frontend/public/worklets/   AudioWorklets (mic capture 16 kHz, playback 24 kHz)
 infra/deploy.sh    Cloud Run deploy
 scripts/           the 12 scripted test calls; test_caller/ (synthetic elder + TV, phone line,
                    run_matrix.sh, report.py, results/ with the measured runs)
-CLAUDE.md          build brief · DECISIONS.md decision log
+DECISIONS.md       decision log
 ```

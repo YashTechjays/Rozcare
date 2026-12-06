@@ -1,4 +1,4 @@
-"""System prompt builder (CLAUDE.md §8.1), filled from the elder's record."""
+"""System prompt builder, filled from the elder's record."""
 
 from __future__ import annotations
 

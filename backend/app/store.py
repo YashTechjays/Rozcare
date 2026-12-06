@@ -1,4 +1,4 @@
-"""Data access layer (collections from CLAUDE.md §7).
+"""Data access layer.
 
 Two interchangeable backends:
 - ``FirestoreBackend``: Firestore Native mode, used in the cloud.
