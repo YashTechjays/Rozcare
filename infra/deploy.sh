@@ -31,6 +31,8 @@ SALESFORCE_INSTANCE_URL="${SALESFORCE_INSTANCE_URL:-}"
 SALESFORCE_CLIENT_ID="${SALESFORCE_CLIENT_ID:-}"
 PROVIDER_NAME="${PROVIDER_NAME:-RozCare Care Partners}"
 FIRESTORE_DATABASE="${FIRESTORE_DATABASE:-(default)}"
+# "firestore" (durable) or "memory" (JSON under /tmp in the instance; reseeds on restart).
+STORE_BACKEND="${STORE_BACKEND:-firestore}"
 
 gcloud config set project "$PROJECT" >/dev/null
 
@@ -43,9 +45,11 @@ echo "==> Artifact Registry repo"
 gcloud artifacts repositories describe "$REPO" --location "$REGION" >/dev/null 2>&1 ||
   gcloud artifacts repositories create "$REPO" --repository-format docker --location "$REGION"
 
-echo "==> Firestore (Native mode)"
-gcloud firestore databases describe --database="$FIRESTORE_DATABASE" >/dev/null 2>&1 ||
-  gcloud firestore databases create --database="$FIRESTORE_DATABASE" --location="$REGION" --type=firestore-native
+if [ "$STORE_BACKEND" = "firestore" ]; then
+  echo "==> Firestore (Native mode)"
+  gcloud firestore databases describe --database="$FIRESTORE_DATABASE" >/dev/null 2>&1 ||
+    gcloud firestore databases create --database="$FIRESTORE_DATABASE" --location="$REGION" --type=firestore-native
+fi
 
 echo "==> Service account"
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 ||
@@ -89,7 +93,9 @@ GOOGLE_CLOUD_LOCATION: "$VERTEX_LOCATION"
 GEMINI_LIVE_MODEL: "$GEMINI_LIVE_MODEL"
 GEMINI_TEXT_MODEL: "$GEMINI_TEXT_MODEL"
 GEMINI_VOICE_NAME: "$GEMINI_VOICE_NAME"
-STORE_BACKEND: "firestore"
+STORE_BACKEND: "$STORE_BACKEND"
+DATA_DIR: "/tmp/rozcare/data"
+LOG_DIR: "/tmp/rozcare/logs"
 FIRESTORE_DATABASE: "$FIRESTORE_DATABASE"
 FRESHDESK_DOMAIN: "$FRESHDESK_DOMAIN"
 TICKETING_PROVIDER: "$TICKETING_PROVIDER"

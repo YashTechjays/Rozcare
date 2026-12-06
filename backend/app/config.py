@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     # they reach Gemini (a steady TV otherwise holds its VAD "in speech" forever).
     noise_gate: bool = True
     noise_gate_attenuation_db: float = 30.0
-    noise_gate_hangover_ms: int = 400
+    noise_gate_hangover_ms: int = 300
     # Live API VAD sensitivity: "" (API default), "low" or "high". Low start + 300 ms prefix keeps
     # short TV bursts from cutting the agent off; quiet-room barge-in still stops in ~0.5 s.
     live_vad_start_sensitivity: str = "low"

@@ -6,6 +6,10 @@ meals, mood and symptoms, **reads every entry back before saving**, runs clinici
 what it heard, and turns that into real actions: care-log entries, a **Salesforce Case** (or Freshdesk ticket), a
 visit request that a **care manager approves**, and a summary for the family.
 
+**Live demo:** https://rozcare-357172829106.asia-south1.run.app (care console) ·
+[/call/kamla](https://rozcare-357172829106.asia-south1.run.app/call/kamla) (elder call page, works
+on a phone) · [/tests](https://rozcare-357172829106.asia-south1.run.app/tests) (scripted test results).
+
 Built for *Build with Google Gemini* (Customer & Frontline Voice Agents). **All data is
 synthetic**: every elder, phone number, carer and medicine is invented.
 
@@ -154,6 +158,11 @@ service account (Vertex AI user, Datastore user, Secret Accessor). It puts the A
 Manager, builds the `Dockerfile` with Cloud Build, and deploys one service: min and max 1
 instance, session affinity, 3600 s timeout, CPU always on. The app seeds synthetic data on first
 start. Open `<url>/call/kamla` on a phone.
+
+Options: `VERTEX_LOCATION` (Gemini region, default the Cloud Run region; we use `us-central1`),
+`STORE_BACKEND=memory` (no Firestore: data lives in the one instance and reseeds on restart;
+the hackathon demo runs this way, with the same store code as every local test and call).
+`.gcloudignore` keeps `.env` files out of the Cloud Build upload.
 
 ## Measuring
 
