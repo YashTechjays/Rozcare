@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import AlertQueue from '../components/AlertQueue.tsx'
 import AppShell from '../components/AppShell.tsx'
 import QualityPanel from '../components/QualityPanel.tsx'
@@ -355,13 +356,19 @@ function Attention({ alerts, onSelect }: { alerts: Alert[]; onSelect: (callId: s
       <div className="min-w-0 flex-1">
         <p className="text-[11px] font-semibold tracking-[0.12em] text-amber-ink uppercase">Needs you now</p>
         <p className="mt-0.5 text-[15px] font-semibold text-ink">
-          {visit ? 'A visit is waiting for your approval' : `${top.level === 'red' ? 'Red' : 'Amber'} alert needs a callback`}
+          {visit
+            ? 'A visit is waiting for your approval'
+            : top.rule_id === 'MSG'
+              ? 'A message needs passing on'
+              : `${top.level === 'red' ? 'Red' : 'Amber'} alert needs a callback`}
         </p>
-        <p className="mt-0.5 text-sm text-muted">
+        <p className="mt-0.5 text-sm text-muted [overflow-wrap:anywhere]">
           <span className="font-medium text-ink">{top.elder_name}</span> · {top.reason}.{' '}
           {visit
             ? `${visit.kind} proposed for ${visit.proposed_time}; the elder has been told it is not booked yet.`
-            : `You promised to call back by ${top.callback_by}.`}
+            : top.callback_by
+              ? `You promised to call back by ${top.callback_by}.`
+              : 'Nothing was promised to the elder.'}
           {open.length > 1 && ` ${open.length - 1} more open alert${open.length > 2 ? 's' : ''} below.`}
         </p>
       </div>
@@ -507,12 +514,12 @@ function ElderTable({
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-subtle/50 text-left text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
-              <th className="h-10 px-5">Elder</th>
-              <th className="h-10 px-3 whitespace-nowrap">Call window</th>
-              <th className="h-10 px-3">Language</th>
-              <th className="h-10 px-3">Status</th>
-              <th className="h-10 px-3 whitespace-nowrap">Last call</th>
-              <th className="h-10 px-5 text-right">
+              <th className="h-10 px-3 sm:px-5">Elder</th>
+              <th className="hidden h-10 px-3 whitespace-nowrap md:table-cell">Call window</th>
+              <th className="hidden h-10 px-3 2xl:table-cell">Language</th>
+              <th className="hidden h-10 px-3 sm:table-cell">Status</th>
+              <th className="hidden h-10 px-3 whitespace-nowrap md:table-cell">Last call</th>
+              <th className="h-10 px-3 text-right sm:px-5">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -529,28 +536,39 @@ function ElderTable({
                     selected ? 'bg-accent/70' : 'hover:bg-subtle/50'
                   }`}
                 >
-                  <td className="relative px-5 py-3.5">
+                  <td className="relative px-3 py-3.5 sm:px-5">
                     {selected && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-primary" aria-hidden />}
                     <div className="flex items-center gap-3">
                       <Avatar name={e.name} ring={e.status === 'scheduled' ? undefined : STATUS[e.status].ring} />
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-ink">{e.name}</div>
+                        <Link
+                          to={`/people/${e.id}`}
+                          onClick={(ev) => ev.stopPropagation()}
+                          className="block truncate font-semibold text-ink hover:underline focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                          title={`Open ${e.name}'s profile`}
+                        >
+                          {e.name}
+                        </Link>
                         <div className="text-xs text-muted">
                           {e.age} yrs · {e.city}
+                          <span className="whitespace-nowrap md:hidden tabular-nums"> · {e.call_window}</span>
+                        </div>
+                        <div className="mt-1 sm:hidden">
+                          <StatusPill status={e.status} />
                         </div>
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-3.5 whitespace-nowrap text-ink-soft tabular-nums">
+                  <td className="hidden px-3 py-3.5 whitespace-nowrap text-ink-soft tabular-nums md:table-cell">
                     <span className="inline-flex items-center gap-1.5">
                       <Clock className="size-3.5 text-faint" aria-hidden /> {e.call_window}
                     </span>
                   </td>
-                  <td className="px-3 py-3.5 text-ink-soft">{LANG[e.language]}</td>
-                  <td className="px-3 py-3.5">
+                  <td className="hidden px-3 py-3.5 text-ink-soft 2xl:table-cell">{LANG[e.language]}</td>
+                  <td className="hidden px-3 py-3.5 sm:table-cell">
                     <StatusPill status={e.status} />
                   </td>
-                  <td className="px-3 py-3.5 whitespace-nowrap text-ink-soft tabular-nums">
+                  <td className="hidden px-3 py-3.5 whitespace-nowrap text-ink-soft tabular-nums md:table-cell">
                     {last ? (
                       <>
                         {timeOf(last.started_at)}
@@ -562,9 +580,9 @@ function ElderTable({
                       <span className="text-faint">–</span>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 text-right">
+                  <td className="px-3 py-3.5 text-right sm:px-5">
                     <LinkButton href={`/call/${e.id}`} icon={Phone} tone="outline" title={`Start a web call for ${e.name}`}>
-                      Start call
+                      <span className="hidden sm:inline">Start call</span>
                     </LinkButton>
                   </td>
                 </tr>

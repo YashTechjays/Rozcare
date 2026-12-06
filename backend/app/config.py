@@ -28,6 +28,9 @@ class Settings(BaseSettings):
 
     # Live session tuning
     live_vad_silence_ms: int = 0  # 0 = use the Live API default
+    # Dead air: seconds of quiet after the agent's turn before it checks in (0 = never). Older
+    # people pause, cough and sigh; a silent line feels like being ignored.
+    live_silence_checkin_s: float = 5.0
     # Off by default: a fixed speech language_code can fight Hinglish code-switching.
     live_set_language_code: bool = False
     vad_rms_threshold: float = 500.0  # PCM16 RMS above which a frame counts as speech (TTFA timer)

@@ -4,7 +4,7 @@ Wire protocol (one WebSocket per call):
 - binary frames, client -> server: PCM16 LE mono 16 kHz mic audio (20 ms frames)
 - binary frames, server -> client: PCM16 LE mono 24 kHz agent audio
 - text frames, client -> server: {"type": "end"} | {"type": "mute", "on": bool}
-- text frames, server -> client: {"type": "ready" | "interrupted" | "turn_complete" |
+- text frames, server -> client: {"type": "ready" | "interrupted" | "flush" | "turn_complete" |
   "transcript" | "latency" | "tool" | "agent_hangup" | "warning" | "error" | "closed", ...}
 
 ``?line=pstn`` switches both audio directions to 8 kHz PCM16, the telephone rate (what Exotel

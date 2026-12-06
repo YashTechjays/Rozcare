@@ -39,6 +39,34 @@ export type Elder = {
   language: Lang
 }
 
+export type FamilyMember = { name: string; relation: string; city: string }
+
+/** What the family and care team write about a person; the agent reads it before every call. */
+export type ElderProfile = {
+  about: string
+  personality: string[]
+  likes: string[]
+  routines: string[]
+  talk_tips: string[]
+  worries: string[]
+  family: FamilyMember[]
+}
+
+export type ElderFull = Elder & {
+  call_window: string
+  profile?: ElderProfile
+  care_plan: { medicines: { name: string; dose: string; times: string[] }[]; conditions: string[]; notes: string }
+}
+
+/** What the calls learned: symptom pattern, mood line, dose adherence and remembered notes. */
+export type ElderHistory = {
+  symptoms: { symptom: string; count: number; dates: string[] }[]
+  mood: { date: string; score: number; word: string }[]
+  adherence: Record<string, Record<string, 'taken' | 'missed'>>
+  notes: { kind: string; text: string; date: string }[]
+  days: number
+}
+
 export type CallQuality = {
   turns_measured: number
   ttfa_median_ms: number | null
@@ -158,6 +186,14 @@ export const getConfig = () =>
   })
 export const getElders = () => request<ElderSummary[]>('/api/elders')
 export const getElder = (id: string) => request<Elder>(`/api/elders/${encodeURIComponent(id)}`)
+export const getElderFull = (id: string) => request<ElderFull>(`/api/elders/${encodeURIComponent(id)}`)
+export const getElderHistory = (id: string) =>
+  request<ElderHistory>(`/api/elders/${encodeURIComponent(id)}/history`)
+export const putProfile = (id: string, profile: ElderProfile) =>
+  request<ElderProfile>(`/api/elders/${encodeURIComponent(id)}/profile`, {
+    method: 'PUT',
+    body: JSON.stringify(profile),
+  })
 export const getCalls = () => request<CallListItem[]>('/api/calls')
 export const getCall = (id: string) => request<CallDetail>(`/api/calls/${encodeURIComponent(id)}`)
 export const getAlerts = () => request<Alert[]>('/api/alerts')
@@ -193,6 +229,7 @@ export type LatencyEvent = { type: 'latency' } & LatencyTurn
 export type ServerEvent =
   | { type: 'ready'; call_id: string }
   | { type: 'interrupted' }
+  | { type: 'flush' }
   | { type: 'turn_complete' }
   | { type: 'transcript'; speaker: Speaker; text: string }
   | LatencyEvent

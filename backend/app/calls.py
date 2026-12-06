@@ -18,6 +18,7 @@ from app.integrations.ticket_sync import get_freshdesk
 from app.live.prompts import build_system_prompt
 from app.live.session import AudioSink, CallSession, EventSink
 from app.metrics import REPLY_SOURCES, estimate_cost_inr
+from app.profile import briefing, history
 from app.store import Store, get_store, now_iso
 
 log = logging.getLogger("rozcare.calls")
@@ -82,6 +83,7 @@ class LiveCall:
         manager = await store.get_care_manager() or {}
         language = language or call["language"]
         local_now = datetime.now(UTC).astimezone(ZoneInfo(settings.timezone))
+        background = briefing(elder, await history(store, elder["id"], settings.timezone))
 
         ctx = tools.ToolContext(
             store=store,
@@ -122,7 +124,7 @@ class LiveCall:
             on_event=relay,
             settings=settings,
             system_prompt=build_system_prompt(
-                settings.provider_name, language, elder, manager, local_now
+                settings.provider_name, language, elder, manager, local_now, background
             ),
             tool_runner=run_tool,
             trace=trace,

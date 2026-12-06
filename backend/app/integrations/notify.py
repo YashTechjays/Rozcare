@@ -59,9 +59,11 @@ def _facts(elder, agent_summary, entries, alerts) -> str:
     if agent_summary:
         lines.append(f"Agent's end-of-call summary: {agent_summary}")
     for e in entries:
-        if not e.get("undone"):
+        if not e.get("undone") and e["type"] != "note":  # notes are private to the care team
             lines.append(f"Logged {e['type']}: {e['value']}")
     for a in alerts:
+        if a["rule_id"] == "MSG":  # a private request to the care team, not family news
+            continue
         lines.append(f"Alert {a['level']} ({a['rule_id']}): {a['reason']}")
     return "\n".join(lines)
 
@@ -94,6 +96,7 @@ def _template(elder, agent_summary, entries, alerts) -> str:
         v = d["value"]
         status = "taken" if v.get("taken") else "not taken"
         parts.append(f"{v.get('medicine')} ({v.get('time') or 'today'}): {status}.")
+    alerts = [a for a in alerts if a["rule_id"] != "MSG"]  # private to the care team
     if alerts:
         worst = alerts[0]
         parts.append(

@@ -20,6 +20,7 @@ from app.calltrace import trace_dir
 from app.config import get_settings
 from app.events import bus
 from app.integrations import ticket_sync
+from app.profile import clean_profile, history
 from app.store import get_store, now_iso
 
 router = APIRouter(prefix="/api")
@@ -82,6 +83,26 @@ async def get_elder(elder_id: str) -> dict[str, Any]:
     if elder is None:
         raise HTTPException(404, "elder not found")
     return elder
+
+
+@router.get("/elders/{elder_id}/history")
+async def elder_history(elder_id: str) -> dict[str, Any]:
+    """What the dashboard shows beside the profile: symptoms, mood, doses and learned notes."""
+    store = get_store()
+    if await store.get_elder(elder_id) is None:
+        raise HTTPException(404, "elder not found")
+    return await history(store, elder_id, get_settings().timezone)
+
+
+@router.put("/elders/{elder_id}/profile")
+async def put_profile(elder_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    store = get_store()
+    elder = await store.get_elder(elder_id)
+    if elder is None:
+        raise HTTPException(404, "elder not found")
+    elder["profile"] = clean_profile(body)
+    await store.put_elder(elder)
+    return elder["profile"]
 
 
 # --- calls ------------------------------------------------------------------------------------
@@ -337,6 +358,8 @@ def _timeline(call, entries, alerts, visits, notes, audit, fd) -> list[dict[str,
         "mood": "Mood logged",
     }
     for e in entries:
+        if e["type"] not in labels:  # notes are background, not part of the call timeline
+            continue
         items.append(
             {
                 "at": e["at"],

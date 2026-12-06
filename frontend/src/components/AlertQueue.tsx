@@ -27,7 +27,7 @@ export default function AlertQueue({ alerts, onVisit, onAlert, onRetry, onSelect
           Alerts from the rules engine appear here for you to act on.
         </Empty>
       ) : (
-        <div className="space-y-3 p-4">
+        <div className="scroll-quiet max-h-[40rem] space-y-3 overflow-y-auto p-4">
           {open.map((a) => (
             <AlertCard key={a.id} alert={a} onVisit={onVisit} onAlert={onAlert} onRetry={onRetry} onSelectCall={onSelectCall} />
           ))}
@@ -65,11 +65,13 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
                 {a.level.toUpperCase()} · {a.rule_id}
               </Pill>
             </div>
-            <p className="mt-0.5 text-[13.5px] font-medium text-ink">{a.reason}</p>
-            <p className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-muted">
-              <Clock className="size-3.5" aria-hidden /> Callback promised by{' '}
-              <span className="font-semibold text-ink">{a.callback_by}</span>
-            </p>
+            <p className="mt-0.5 text-[13.5px] font-medium text-ink [overflow-wrap:anywhere]">{a.reason}</p>
+            {a.callback_by && (
+              <p className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-muted">
+                <Clock className="size-3.5" aria-hidden /> Callback promised by{' '}
+                <span className="font-semibold text-ink">{a.callback_by}</span>
+              </p>
+            )}
           </div>
         </div>
       </button>
@@ -96,10 +98,10 @@ function AlertCard({ alert: a, onVisit, onAlert, onRetry, onSelectCall }: { aler
 
       {pending && (
         <div className="relative mx-4 mb-3 rounded-xl bg-suggestion/70 p-3 ring-1 ring-amber/30 ring-inset">
-          <div className="flex items-center gap-2 text-[13px]">
-            <House className="size-4 text-amber-ink" aria-hidden />
+          <div className="flex items-start gap-2 text-[13px]">
+            <House className="mt-0.5 size-4 shrink-0 text-amber-ink" aria-hidden />
             <span className="font-semibold capitalize text-ink">{pending.kind}</span>
-            <span className="text-muted">· {pending.proposed_time}</span>
+            <span className="text-muted [overflow-wrap:anywhere]">· {pending.proposed_time}</span>
           </div>
           <p className="mt-0.5 text-[11.5px] text-amber-ink">Waiting for your approval. The elder has been told it is not booked yet.</p>
           <div className="mt-2.5 flex gap-2">

@@ -119,6 +119,11 @@ class TurnTimer:
         return rms
 
     @property
+    def last_voiced_at(self) -> float | None:
+        """When the caller's mic last carried speech-level sound (a cough counts)."""
+        return self._last_voiced
+
+    @property
     def speech_threshold(self) -> float:
         """RMS a frame must reach to count as speech, given the current background noise."""
         return max(self.rms_threshold, self.background_rms * NOISE_MARGIN)

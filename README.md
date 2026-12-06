@@ -44,7 +44,10 @@ Care console (React) ◀── REST + SSE /api/events ──────┘
 | Where | What |
 | --- | --- |
 | **Gemini Live API, native audio** (`GEMINI_LIVE_MODEL`, default `gemini-3.8-live`) | Speech-to-speech conversation. PCM16 16 kHz in, 24 kHz out. Built-in VAD drives barge-in (`interrupted`), tuned for household noise (start sensitivity high, 300 ms prefix) behind a gateway noise gate that learns the TV's level. Input/output transcription feeds the captions and the console. Sliding-window context compression is on. |
-| **Function calling** in the Live session | `get_care_plan`, `log_dose`, `log_symptom`, `log_mood`, `check_rules`, `raise_alert`, `request_visit`, `notify_family`, `undo_last_action`, `end_call`. Tools return in milliseconds; CRM work (Salesforce Cases) runs in the background so the agent keeps talking. |
+| **Function calling** in the Live session | `get_care_plan`, `log_dose`, `log_symptom`, `log_mood`, `check_rules`, `raise_alert`, `request_visit`, `notify_family`, `undo_last_action`, `remember`, `end_call`. Tools return in milliseconds; CRM work (Salesforce Cases) runs in the background so the agent keeps talking. |
+| **Dead-air check-in** (`_watch_silence`) | If nobody speaks for `LIVE_SILENCE_CHECKIN_S` (default 5 s) after the agent's turn, the server sends one gentle system note so the agent checks in (twice at most). Research basis in DECISIONS.md. |
+| **Voice** | The agent speaks as a woman, so each language gets a female prebuilt voice (`DEFAULT_VOICES` in `live/session.py`: Hindi → Sulafat, English → Vindemiatrix; `GEMINI_VOICE_NAME` overrides). Region accent is steered in the prompt. |
+| **Personalization** (`profile.py`) | Each elder has a profile (about, likes, routines, worries, family, how to talk to them) and a 14-day history (symptoms, mood, adherence, notes). Both go into the system prompt as background facts, never as instructions. The agent saves new facts with `remember` (kinds include `message`, e.g. "wants Rohit to call"); notes show on the People page (`/people/:id`). A `message` note also raises one amber console alert (rule `MSG`, not sent to the CRM or the family summary) so a person sees it. Within a call, every logging tool returns a `call_so_far` ledger so the agent does not re-ask or repeat itself. |
 | **Gemini Flash** (`GEMINI_TEXT_MODEL`) | A 2–3 sentence family summary after each call. Falls back to a template if unset. |
 | **Gemini Enterprise Agent Platform (Vertex AI)** | Default access path via `google-genai` (`GOOGLE_GENAI_USE_VERTEXAI=true`). A Gemini API key is the local-dev fallback. |
 
@@ -120,6 +123,9 @@ uv run python -m app.live.smoke --elder kamla                       # full promp
 cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check .
 cd frontend && npm run build && npm run lint
 ```
+
+`scripts/sim_chat.py` runs a text-only simulated call (an AI elder against the real prompt and tools) and checks for repeats, stock phrases,
+logging and honest promises. It costs paise, not Live-voice credit; it cannot test hearing.
 
 The tests cover the rules engine (each rule), the Salesforce and Freshdesk clients (mocked HTTP: OAuth token refresh, retry/backoff, field mapping),
 the tools (read-back refusal, correction, R-07 → red alert and ticket, sync failure), the session
@@ -315,11 +321,13 @@ backend/app/       main.py, api.py (REST+SSE), calls.py, tools.py, rules_engine.
                    seed.py, metrics.py, events.py, live/ (session, prompts, tool_specs, smoke),
                    live/noise_gate.py, adapters/ (web.py, telephony_audio.py),
                    integrations/ (salesforce, freshdesk, ticket_sync, notify), rules/
+backend/app/profile.py   elder profile, history and the agent's briefing
+backend/app/live/prompts.py   the agent's prompts: the words on top, build_system_prompt() at the bottom
 backend/tests/     pytest
-frontend/src/      pages/ (Console, Call, Tests), components/, lib/ (audio, api, events)
+frontend/src/      pages/ (Console, Call, Tests, Person), components/, lib/ (audio, api, events)
 frontend/public/worklets/   AudioWorklets (mic capture 16 kHz, playback 24 kHz)
 infra/deploy.sh    Cloud Run deploy
-scripts/           the 12 scripted test calls; test_caller/ (synthetic elder + TV, phone line,
+scripts/           sim_chat.py (text-only simulated calls); the 12 scripted test calls; test_caller/ (synthetic elder + TV, phone line,
                    run_matrix.sh, report.py, results/ with the measured runs)
 DECISIONS.md       decision log
 ```

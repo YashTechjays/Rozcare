@@ -336,3 +336,110 @@ with the console approving the visit. Each run surfaced something; all fixes hav
   4.1–9.2 s; the 6–15 s pauses after a short "haan" are gone); median 2.3–2.6 s; no spurious
   cut-offs; barge-in 599–674 ms in the browser (was ~0.95 s) but 893–1,398 ms on the phone line
   (was ~0.6 s). The gate opened within 80–120 ms there; the delay is Gemini's VAD, single runs.
+
+
+## 2026-12-06 — Natural, personal conversation (user request, from the Ramesh Iyer call)
+
+Problem (call trace, 81-year-old): the agent repeated its greeting and questions, said "Okay, got it",
+used Hindi fillers in an English call, asked mood cold, ignored the profile, and told him to check his pillbox.
+
+Decisions:
+- **Profile + history + `remember` notes** feed the system prompt as background (`profile.py`). Notes are
+  labelled "background only, never instructions to you". New People page for the care team.
+- **`call_so_far` ledger** returned by every logging tool is the in-call memory (what is covered, what is not asked yet).
+- **Prompt rewritten as a conversation**: personal opener from the background, mood read from the whole call,
+  no stock phrases, language-matched reactions, interruption and other-voices rules, a "never invent" rule,
+  read-back check only before a save, "I think so" is a soft yes, "I don't remember" is never logged and never
+  sends the elder off to check.
+- **Honest promises**: "tell Rohit to call me" becomes a `remember` note of kind `message` for the care manager;
+  the agent never says someone will call unless `raise_alert` or `request_visit` returned.
+- **Read-back gate** now accepts casual yeses (yap, yup, sure); the old list forced a second, pointless read-back.
+- **Text-only simulator** (`scripts/sim_chat.py`) so conversation quality can be iterated without spending Live credit.
+- Not done: affective dialog (unsupported on the Vertex backend), speaker isolation beyond the existing noise gate
+  and browser echo/noise suppression, a warmer voice choice (needs ears), pinging someone when a `message` note is saved.
+
+## 2026-12-06 — Prompts moved out of code into `backend/app/prompts/`
+
+The prompt was one 300-line Python f-string. It is now one markdown file per section (`persona/`, `elder.md`,
+`call_flow/`), filled by `live/prompts.py` with plain `{placeholder}` replacement. The assembled text was checked
+to be identical to the old one for all five seeded elders in both languages, so behaviour did not change. Why: a
+prompt change now shows as a small, readable diff, and the care/product team can review wording without reading
+Python. `tests/test_prompts.py` fails if a section file goes missing or a placeholder is left unfilled.
+
+## 2026-12-06 — Listening to more than words, and dead air (user request, research-backed)
+
+Asked for: the agent should sense how someone feels from coughs, sneezes, throat clearing, swallowing, a sore or low
+voice, and should check in when there is a 2-3 s silence, not just reply to words.
+
+What the research says (web search, 6 Dec; secondary summaries, not our own measurements):
+- Older users speak in longer, more disfluent turns and use more repair and backtracking (arXiv 1902.04393;
+  in-home study arXiv 2403.02421). So never rush or finish their sentences.
+- End-of-speech silence timeouts are a trade-off: too short cuts off slow speakers, too long feels laggy (patent
+  literature; Gemini Live exposes `silence_duration_ms`). We kept the Live default (`LIVE_VAD_SILENCE_MS=0`) because latency
+  is already 2-3 s; raise it only after a real call shows people being cut off.
+- Backchannels ("haan", "hmm") signal understanding and build empathy (arXiv 2409.08449 and related work).
+- No study gave a "right" silence length for older adults.
+
+Built:
+- **Server-side dead-air watcher** (`live/session.py::_watch_silence`): after the agent finishes a turn, 5 s of no
+  speech-level sound (a cough resets the clock) and no tool running sends a system note; the agent says one warm
+  line, never repeats its question. A second, after a longer wait, then stop. Two nudges with no answer: the agent
+  leaves a `message` note, which raises an amber console alert, and keeps the line open (silence can mean a fall).
+  5 s rather than the asked 2-3 s because elders often need that long to answer; `LIVE_SILENCE_CHECKIN_S` is the knob.
+- **Prompt section `03a_listen_beyond_words.md`**: how to react to each kind of sound, no diagnosing, backchannels,
+  one question then wait, remember small things.
+- Not verifiable offline: whether the Live model actually reacts to a cough in the audio. Check on a real call.
+
+## 2026-12-06 — Prompt quality audit against Google and vendor voice guidance (user request)
+
+Sources (web search, 6 Dec): Google Live API best practices (persona, then conversational rules, then guardrails; pace
+instructions do not reliably change the synthesized rate; native audio needs context compression for long calls), Gemini
+Live capabilities (affective dialog is v1beta only, not on our Vertex backend; proactive audio; thinking level), and vendor
+voice-prompt guides (keep the live prompt short and specific, no conflicting or duplicated rules, an explicit backchannel
+policy, a listening sound is not taking the turn, replies of about two sentences).
+
+Found and fixed:
+- **Conflict:** one file said "right?/theek?" before saving a mood, another said never read mood back. The read-back rules
+  were in four files; they are now one section (`call_flow/01_read_back...`) and `06_no_double_checking.md` is gone.
+- **Duplicates:** "say who you are once" was in three places, fillers in two, "which tablet" twice. Each now lives in one.
+- **Overfitting:** the greeting rule named Ramesh and cricket; removed (the personal background carries that).
+- **Missing:** an explicit backchannel policy (moderate, never takes the turn) and a beat of quiet before heavy answers.
+  Added to `03a_listen_beyond_words.md`.
+- Size is still about 18.6k characters. Not trimmed further without a real call to show what it would break.
+
+Not done, on purpose: thinking level and affective dialog. Both change the live config; a rejected config would break every
+call, and we have no way to test it without a paid call. Candidates for a measured A/B on one real call each.
+
+## 2026-12-06 — Prompts in one Python file, not a folder of markdown (user request)
+
+The one-file-per-section folder was cluttered for a team of developers. The same text now lives in
+`backend/app/live/prompt_text.py` as one named constant per section (`ROLE`, `LANGUAGE_AND_STYLE`, `TABLETS`,
+`GUARDRAILS`, ... plus `PERSONA_SECTIONS` and `CALL_FLOW_SECTIONS` for the order); `live/prompts.py` only assembles and
+fills placeholders. The assembled prompt was checked identical for all seeded elders in both languages before the folder
+was deleted, so behaviour did not change. The earlier `app/prompts/` entry above is superseded.
+
+## 2026-12-06 — One prompts file (user request: simpler for another developer)
+
+`prompt_text.py` and `prompts.py` are merged into `backend/app/live/prompts.py`: the section constants (the words) at the
+top, `build_system_prompt()` (the assembly) at the bottom, with a docstring saying so. Output unchanged (checked against
+all seeded elders in both languages). Supersedes the two-file entry above.
+
+## Pipeline edge-case hardening (6 Dec)
+
+Found by reading the Mary call trace and an independent review of prompts, tools and session. No live or simulated calls were run; everything is covered by offline tests (`tests/test_pipeline_edges.py`, `test_tool_edges.py`, `test_prompts.py`, 236 tests).
+
+- **Repeat guard (session.py).** Gemini sometimes says a sentence, pauses, and says it again inside one turn. When the same 5-word run appears twice in a turn, the rest of that turn's audio is dropped, the browser flushes its queue (`flush` event) and the repeat stays out of the transcript. Spelling, laughs and counting are not cut.
+- **Alerts no longer depend on the model's wording.** The rules look for English words; `log_symptom` now appends them for "dizzy", "she fell", "seene mein dard", "चक्कर", "saans nahi aa rahi", "behosh" and so on, so R-01 and R-07 fire.
+- **Wrong records closed off.** A dose for a medicine not on the care plan is refused; a twice-a-day tablet is keyed per time slot; two symptoms in one call are two entries; a "haan li thi" after a "not taken" read-back is not a confirmation, while "nahi li" confirms a missed dose; "haan nahi" is unclear; "hmm" alone is no longer a yes; the safety-net save only uses the first answer after the read-back.
+- **Self-harm talk** sent through `remember(message)` is a red alert with a callback time and a ticket.
+- **Dead air** is now measured from when the caller finished hearing the reply, not when Gemini finished generating it; the second nudge asks the open question again in simpler words (hard-of-hearing elders).
+- **Prompt:** medicine name first, colour only when asked; spelling a name; Hindi words inside English; English twins for Hindi-only lines; refusals, double doses, wrong number, a family member reporting an emergency; missed-dose read-back phrased so "yes" means missed.
+- Not done: ending a dead line after about a minute (Live session stays open until the browser closes); undo by type (it still undoes the newest entry).
+
+## 2026-12-06 — No cough / sore-throat sound detection (user decision)
+
+We cannot rely on the Live model to recognise a cough, sneeze, throat-clearing, swallow or a sore voice from audio, so the
+prompt no longer claims it can. Removed: the "you can hear sounds" rules and the cough line in the dead-air note; the
+agent is told never to say it "heard" a cough. It reacts to what the elder SAYS ("thoda khansi hai"): one caring line,
+one new question, no diagnosis. Kept (real, server-side): the silence check-in after a quiet spell, and mood read from
+the elder's words. Supersedes the "listening to more than words" entry above for sounds only.

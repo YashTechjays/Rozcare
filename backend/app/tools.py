@@ -29,26 +29,76 @@ from app.events import bus
 from app.integrations import ticket_sync
 from app.integrations.notify import notify_family as record_family_notification
 from app.integrations.ticketing import TicketClient
+from app.profile import NOTE_KINDS
 from app.store import Store
 
 log = logging.getLogger("rozcare.tools")
 
 SEVERITIES = {"mild", "moderate", "severe"}
 BP_WORDS = ("bp", "blood pressure", "pressure")
+LOOK_WORDS = ("white", "pink", "yellow", "blue", "red", "green", "orange", "brown", "round", "oval",
+              "capsule", "small", "big", "half")  # fmt: skip
 # Possible-emergency symptoms (rule R-01) skip the read-back so the red alert is not delayed.
 EMERGENCY_WORDS = (
     "fall", "fell", "chest pain", "breath", "unconscious", "faint",
     "gir", "seene", "saans", "behosh",
 )  # fmt: skip
+# A mild symptom with none of these words (a cold, tiredness, a mild cough) is saved at once: the
+# agent's reply to it is the acknowledgement, and echoing it back is just annoying. Anything that
+# could matter to the rules (dizziness, pain, breathing, falls) still gets a read-back.
+RISKY_SYMPTOM_WORDS = (
+    "chakkar", "dizz", "chest", "seene", "breath", "saans", "fall", "gir", "pain", "dard", "ache",
+    "vomit", "ulti", "swell", "sujan", "bleed", "khoon", "faint", "behosh", "bukhar", "fever",
+    "weak", "kamzori", "confus", "numb", "दर्द", "चक्कर", "बुखार", "उल्टी", "सूजन",
+)  # fmt: skip
+# The alert rules look for these English words ("dizziness", "fall", ...). Elders say "dizzy",
+# "she fell", "seene mein dard", "चक्कर", so the server adds the rule word to what is saved: an
+# alert never depends on which words the model happened to pass.
+CANONICAL_SYMPTOMS = (
+    ("dizziness", r"dizz|giddy|light[- ]?headed|chakkar|चक्कर"),
+    ("fall", r"\bfell\b(?! asleep)|\bfallen\b|\bfall\b(?! asleep)|\bgir (gay|gai)|गिर"),
+    ("chest pain", r"seene.{0,15}(dard|pain)|सीने.{0,15}दर्द|chest.{0,10}(pain|tight|heavy)"),
+    (
+        "breathlessness",
+        r"breathless|short of breath|can'?t breathe|cannot breathe"
+        r"|saans.{0,15}(nahi|phool|takleef|dikkat)|सांस|साँस",
+    ),
+    ("unconscious", r"unconscious|\bfaint(ed|ing)\b|passed out|behosh|बेहोश"),
+)  # fmt: skip
+
+
+def _canonical_symptom(symptom: str) -> str:
+    text = symptom.lower()
+    extra = [
+        word
+        for word, pattern in CANONICAL_SYMPTOMS
+        if word not in text and re.search(pattern, text)
+    ]
+    return f"{symptom} ({', '.join(extra)})" if extra else symptom
+
+
+SELF_HARM = re.compile(
+    r"hopeless|(don'?t|doesn'?t|do not|does not|no longer) want(s)? to (live|be here)"
+    r"|want(s)? to die|end (it all|my life|her life|his life)"
+    r"|kill myself|hurt myself|self.?harm|suicid|marna chah|jeena nahi|jeene ka mann nahi"
+    r"|मरना|जीना नहीं|जीने का मन नहीं",
+    re.I,
+)
 # How long a commit call waits for the elder's answer to reach the transcript.
 ANSWER_WAIT_S = 4.0  # Gemini's input transcript lags the speech by ~2-2.5 s
 ANSWER_POLL_S = 0.1
+ANSWER_SETTLE_S = 0.25  # a short answer may still be growing
 AFFIRM_WORDS = {
     "haan", "han", "haa", "ha", "haanji", "hanji", "हाँ", "हां", "हा", "हाँजी", "हांजी",
     "sahi", "सही", "theek", "thik", "ठीक", "bilkul", "बिल्कुल", "yes", "yeah", "yep",
-    "correct", "right", "ok", "okay", "ओके",
+    "correct", "right", "ok", "okay", "ओके", "yap", "yup", "yah", "yea", "ya",
 }  # fmt: skip
-SOFT_YES_WORDS = {"ji", "jee", "जी", "hmm", "hm", "हम्म", "accha", "achha", "अच्छा"}
+SOFT_YES_WORDS = {"ji", "jee", "जी", "accha", "achha", "अच्छा"}  # not "hmm": that is thinking
+CONTRAST_WORDS = {"but", "actually", "lekin", "magar", "however", "लेकिन", "मगर"}
+# "li thi", "le li", "kha li" = "I took it"; with any unsure word the answer still gets checked
+TOOK_WORDS = {"li", "liya", "lee", "kha", "khaa", "khayi", "khaya", "took", "had", "taken"}
+UNSURE_WORDS = {"shayad", "pata", "yaad", "maybe", "probably", "dekhna", "think", "not", "sure"}
+PLAIN_YES = {"haan", "han", "haa", "ha", "हाँ", "हां", "हा", "yes", "yeah", "yep", "ok", "okay"}
 DENY_WORDS = {
     "nahi", "nahin", "nai", "नहीं", "नही", "ना", "no", "nope", "not", "galat", "गलत", "wrong",
 }  # fmt: skip
@@ -137,7 +187,12 @@ async def get_care_plan(ctx: ToolContext) -> dict[str, Any]:
     return {
         "name": ctx.elder["name"],
         "medicines": [
-            {"name": m["name"], "dose": m["dose"], "times": m["times"]}
+            {
+                "name": m["name"],
+                "dose": m["dose"],
+                "times": m["times"],
+                "only_if_asked_looks": m.get("appearance", ""),
+            }
             for m in plan.get("medicines", [])
         ],
         "conditions": plan.get("conditions", []),
@@ -145,7 +200,9 @@ async def get_care_plan(ctx: ToolContext) -> dict[str, Any]:
             {"name": c["name"], "relation": c["relation"]} for c in ctx.elder.get("contacts", [])
         ],
         "care_manager": ctx.manager_name,
-        "already_logged_today": [{"type": e["type"], **e["value"]} for e in today],
+        "already_logged_today": [
+            {"type": e["type"], **e["value"]} for e in today if e["type"] != "note"
+        ],
     }
 
 
@@ -165,19 +222,37 @@ async def log_dose(
     ctx: ToolContext, medicine: str, taken: bool, time: str, elder_confirmed: bool = False
 ) -> dict[str, Any]:
     med = _match_medicine(ctx.elder, medicine)
+    if med is None:  # never log a dose for something that is not on the care plan
+        names = [m["name"] for m in ctx.elder.get("care_plan", {}).get("medicines", [])]
+        return {
+            "status": "not_logged",
+            "error": f"'{medicine}' is not a medicine on the care plan. Use one of {names} "
+            "(ask the elder which one they mean). If they took something else, call remember "
+            "with kind 'health' instead.",
+        }
     value = {
-        "medicine": med["name"] if med else medicine,
+        "medicine": med["name"],
         "taken": bool(taken),
         "time": time,
-        "medicine_class": med["medicine_class"] if med else "unknown",
+        "medicine_class": med["medicine_class"],
     }
     taken_word = "taken" if taken else "NOT taken"
-    key, readable = f"dose:{value['medicine']}", f"{value['medicine']} {taken_word}"
-    gate = await _read_back_gate(ctx, "dose", key, (value["taken"],), readable, value)
+    value["time"] = _slot(time)
+    key = f"dose:{value['medicine']}:{value['time']}"
+    readable = f"{value['medicine']} {taken_word} ({value['time']})"
+    names = [value["medicine"].lower(), value["medicine"].split()[0].lower()]
+    if med and med["medicine_class"] == "antihypertensive":
+        names += ["bp", "blood pressure"]
+    answered = value["taken"] and _asked_and_confirmed(ctx.speech(), names)
+    gate = await _read_back_gate(ctx, "dose", key, (value["taken"],), readable, value, answered)
     if gate is not None:
         return gate
     entry = await _log(ctx, "dose", value)
-    return {"status": "logged", "entry_id": entry["id"], **value} | await _alert_news(ctx)
+    return (
+        {"status": "logged", "entry_id": entry["id"], **value}
+        | await _alert_news(ctx)
+        | await _progress(ctx)
+    )
 
 
 async def log_symptom(
@@ -187,17 +262,27 @@ async def log_symptom(
     if severity not in SEVERITIES:
         raise ValueError(f"severity must be one of {sorted(SEVERITIES)}")
     since = re.sub(r"^\s*since\s+", "", since, flags=re.IGNORECASE)
+    symptom = _canonical_symptom(symptom)
     value = {"symptom": symptom, "since": since, "severity": severity}
     emergency = severity == "severe" and any(w in symptom.lower() for w in EMERGENCY_WORDS)
-    if not emergency:  # a possible emergency is logged at once: the red alert must not wait
-        readable = f"{symptom}, {severity}, since {since}"
-        gate = await _read_back_gate(ctx, "symptom", "symptom", (severity,), readable, value)
+    low_risk = severity == "mild" and not any(w in symptom.lower() for w in RISKY_SYMPTOM_WORDS)
+    key = f"symptom:{symptom.lower()[:40]}"  # two symptoms in one call are two entries
+    readable = f"{symptom}, {severity}, since {since}"
+    if not emergency and not low_risk:  # emergencies and trivia are logged at once
+        gate = await _read_back_gate(ctx, "symptom", key, (severity,), readable, value)
         if gate is not None:
             return gate
+    elif ctx.committed.get(key) == (severity,):  # the same call twice is one entry
+        return {"status": "already_logged", "entry": readable, "say": "Already saved. Move on."}
+    ctx.committed[key] = (severity,)
     entry = await _log(ctx, "symptom", value)
     # Rules (and any alert) come back with the save, which saves the model a round trip.
     rules = await check_rules(ctx)
-    return {"status": "logged", "entry_id": entry["id"], "rules": rules} | await _alert_news(ctx)
+    return (
+        {"status": "logged", "entry_id": entry["id"], "rules": rules}
+        | await _alert_news(ctx)
+        | await _progress(ctx)
+    )
 
 
 async def log_mood(
@@ -207,16 +292,23 @@ async def log_mood(
     if not 1 <= score <= 5:
         raise ValueError("score must be 1-5")
     value = {"mood_word": mood_word, "score": score}
-    readable = f"mood {mood_word} ({score}/5)"
-    gate = await _read_back_gate(ctx, "mood", "mood", (score,), readable, value)
-    if gate is not None:
-        return gate
+    # No read-back: mood is the agent's own reading of the whole call, not a fact the elder
+    # states, and echoing it back ("so your mood is good, correct?") only annoys. A wrong score
+    # can at worst raise a low-mood alert that a person reviews.
     entry = await _log(ctx, "mood", value)
-    return {"status": "logged", "entry_id": entry["id"]} | await _alert_news(ctx)
+    return (
+        {"status": "logged", "entry_id": entry["id"]}
+        | await _alert_news(ctx)
+        | await _progress(ctx)
+    )
 
 
 async def undo_last_action(ctx: ToolContext) -> dict[str, Any]:
-    entries = [e for e in await ctx.store.care_log_for_call(ctx.call_id) if not e.get("undone")]
+    entries = [
+        e
+        for e in await ctx.store.care_log_for_call(ctx.call_id)
+        if not e.get("undone") and e["type"] != "note"  # a remembered note is not a dose to undo
+    ]
     if not entries:
         return {"status": "nothing_to_undo"}
     last = entries[-1]
@@ -341,6 +433,72 @@ async def request_visit(ctx: ToolContext, kind: str, proposed_time: str) -> dict
     }
 
 
+async def remember(ctx: ToolContext, kind: str, note: str) -> dict[str, Any]:
+    """Save one short fact the elder shared about their life, to personalise the next call."""
+    text = " ".join(str(note).split())[:200]
+    if kind not in NOTE_KINDS or not text:
+        return {"status": "error", "error": f"kind must be one of {NOTE_KINDS} and note not empty"}
+    await _log(ctx, "note", {"kind": kind, "text": text})
+    out = {"status": "saved"} | await _progress(ctx)
+    if kind == "message" or SELF_HARM.search(text):  # talk of self-harm is never just a note
+        alert = await _message_alert(ctx, text)
+        if alert["level"] == "red":
+            out["say"] = (
+                f"Stay calm and kind. Tell them {ctx.manager_name} has been told and will call "
+                f"by {alert['callback_by']}. Do not end the call abruptly."
+            )
+        else:
+            out["say"] = (
+                f"Only if they asked you to pass something on: say you have noted it down for "
+                f"{ctx.manager_name}. Otherwise say nothing about it. Never promise that anyone "
+                "will call or has been told."
+            )
+    return out
+
+
+async def _message_alert(ctx: ToolContext, text: str) -> dict[str, Any]:
+    """An elder's request to be passed on ('tell Rohit to call') shows on the console as an
+    amber alert, so a person sees it. One per call; later requests are added to its reason.
+    Words about wanting to die or hurting themselves make it red, with a callback time."""
+    risk = SELF_HARM.search(text) is not None
+    for alert in await ctx.store.list_alerts(call_id=ctx.call_id):
+        if alert["rule_id"] == "MSG":
+            changes: dict[str, Any] = {}
+            if text not in alert["reason"]:
+                changes["reason"] = f"{alert['reason']}; {text}"[:400]
+            upgraded = risk and alert["level"] != "red"
+            if upgraded:
+                changes |= {
+                    "level": "red",
+                    "callback_by": _callback_time(ctx, "red"),
+                    "sync_status": "pending" if ctx.freshdesk.enabled else "disabled",
+                }
+            if not changes:
+                return alert
+            alert = await ctx.store.update_alert(alert["id"], **changes)
+            bus.publish("alert.updated", call_id=ctx.call_id, alert_id=alert["id"], **changes)
+            if upgraded:
+                ticket_sync.start_alert_ticket(ctx.store, ctx.freshdesk, alert["id"])
+            return alert
+    alert = await ctx.store.create_alert(
+        {
+            "elder_id": ctx.elder["id"],
+            "call_id": ctx.call_id,
+            "level": "red" if risk else "amber",
+            "rule_id": "MSG",
+            "reason": f"Message from {ctx.elder['name']}: {text}",
+            # amber: nothing is promised to the elder; red: the same callback as any emergency
+            "callback_by": _callback_time(ctx, "red") if risk else "",
+            "sync_status": "pending" if risk and ctx.freshdesk.enabled else "disabled",
+            "created_at": ctx.now().isoformat(),
+        }
+    )
+    bus.publish("alert.created", call_id=ctx.call_id, alert=alert)
+    if risk:
+        ticket_sync.start_alert_ticket(ctx.store, ctx.freshdesk, alert["id"])
+    return alert
+
+
 async def notify_family(ctx: ToolContext, text: str) -> dict[str, Any]:
     note = await record_family_notification(ctx.store, ctx.elder, ctx.call_id, text, "agent")
     return {"status": "recorded", "to": note["to"]}
@@ -358,13 +516,75 @@ async def end_call(ctx: ToolContext, summary: str) -> dict[str, Any]:
             return {
                 "status": "not_yet",
                 "missing": ["mood"],
-                "say": "Before ending, ask how their mood is today (one short question), read "
-                "it back and log it with log_mood. Then call end_call again.",
+                "say": "Before ending, log their mood with log_mood from how they came across in "
+                "this call (their own word, score 1-5), with no read-back. Ask about it only "
+                "if you truly cannot tell. Then call end_call again.",
             }
     stored = _with_alert_facts(summary, alerts)
     await ctx.store.update_call(ctx.call_id, summary=stored)
     ctx.request_end(stored)
-    return {"status": "ending", "say": "Say a short, warm goodbye now."}
+    return {"status": "ending", "say": _closing(ctx, entries, alerts)}
+
+
+# Wishes by time of day, given to the model in both languages; it uses the one it has been speaking.
+WISHES = {
+    "morning": ("Aapka din shubh ho", "Have a lovely day"),
+    "afternoon": ("Aapki dopahar achhi guzre", "Enjoy the rest of your afternoon"),
+    "evening": ("Aapki shaam achhi guzre", "Have a lovely evening"),
+    "night": ("Shubh ratri, aaram se soyiyega", "Good night, sleep well"),
+}
+
+
+def _closing(ctx: ToolContext, entries: list[dict[str, Any]], alerts: list[dict[str, Any]]) -> str:
+    """What the agent says to close: the real concerns of this call, what happens next (only what
+    the tools confirm), and a good wish for the time of day. One warm turn, no new question."""
+    live = [e for e in entries if not e.get("undone")]
+    facts = [
+        f"{e['value']['medicine']} not taken"
+        for e in live
+        if e["type"] == "dose" and not e["value"]["taken"]
+    ]
+    facts += [
+        f"{e['value']['symptom'].split('(')[0].strip()} ({e['value']['severity']})"
+        for e in live
+        if e["type"] == "symptom"
+    ]
+    facts += [
+        f"they asked you to pass on: {e['value']['text']}"
+        for e in live
+        if e["type"] == "note"
+        and e["value"]["kind"] == "message"
+        and not e["value"]["text"].startswith("Went quiet")
+    ]
+    taken = [e["value"]["medicine"] for e in live if e["type"] == "dose" and e["value"]["taken"]]
+    call_alerts = [a for a in alerts if a.get("callback_by")]
+    if call_alerts:
+        nxt = f"{ctx.manager_name} will call by {call_alerts[0]['callback_by']} (say exactly this)"
+    elif any("pass on" in f for f in facts):
+        nxt = f"you have noted their message down for {ctx.manager_name} (do not promise a call)"
+    else:
+        nxt = "nothing more is needed from them"
+    hour = ctx.now().astimezone(ZoneInfo(ctx.settings.timezone)).hour
+    part = (
+        "morning"
+        if hour < 12
+        else "afternoon"
+        if hour < 16
+        else "evening"
+        if hour < 21
+        else "night"
+    )
+    hindi, english = WISHES[part]
+    return (
+        "Close the call now in ONE warm turn, in the language you are speaking, like someone who "
+        "cares, not a form. Do not ask a new question. Three or four short sentences: "
+        f"(1) what you take away from this call: {'; '.join(facts) or 'all is well'}"
+        f"{' (tablets taken: ' + ', '.join(taken) + ')' if taken else ''}, in plain words; "
+        f"(2) what happens next: {nxt}; "
+        "(3) one gentle thing for the rest of their day (rest, water, the next tablet on time), "
+        "no medical advice; "
+        f"(4) end with the wish: '{hindi}' in Hindi or '{english}' in English."
+    )
 
 
 # The elder is wrapping up: never hold them on the line for a skipped topic.
@@ -385,6 +605,7 @@ def _elder_wants_to_stop(ctx: ToolContext) -> bool:
 def _with_alert_facts(summary: str, alerts: list[dict[str, Any]]) -> str:
     """The saved summary states alert levels from the rules engine, not the model's words."""
     text = _MODEL_ALERT_LEVEL.sub("an alert", summary.strip())
+    alerts = [a for a in alerts if a["rule_id"] != "MSG"]  # a private message is not call news
     if not alerts:
         return text
     facts = "; ".join(
@@ -406,6 +627,7 @@ TOOLS: dict[str, ToolFn] = {
     "raise_alert": raise_alert,
     "request_visit": request_visit,
     "notify_family": notify_family,
+    "remember": remember,
     "undo_last_action": undo_last_action,
     "end_call": end_call,
 }
@@ -421,8 +643,12 @@ async def _read_back_gate(
     match: tuple[Any, ...],
     readable: str,
     value: dict[str, Any],
+    answered: bool = False,
 ) -> dict[str, Any] | None:
     """None if this entry may be written now; otherwise the reply that tells the model why not.
+
+    ``answered``: the elder just said a clear yes to the agent's own question about this entry,
+    so that reply is the confirmation and reading it back would only repeat the question.
 
     First call: stage the entry and ask for a read-back. Second call with the same values:
     allowed once the agent has spoken (the read-back) and the elder has answered without a no.
@@ -432,15 +658,22 @@ async def _read_back_gate(
     if ctx.committed.get(key) == match and key not in ctx.staged:
         return {"status": "already_logged", "entry": readable, "say": "Already saved. Move on."}
     staged = ctx.staged.get(key)
+    if answered and (staged is None or staged.match != match):
+        ctx.staged.pop(key, None)
+        ctx.committed[key] = match
+        return None
     if staged is None or staged.match != match:
         mark = _read_back_mark(ctx.speech())
         ctx.staged[key] = Staged(key, match, mark, kind, dict(value))
         return {
             "status": "read_back_required",
             "entry": readable,
-            "say": "Not saved yet. Unless you have just read it back, read it back now in one "
-            "short sentence and ask 'Sahi hai?' (ask nothing else in that turn). After the elder "
-            "says yes, call this tool again with the same values to save it.",
+            "say": "Not saved yet. If your last sentence to the elder was already this read-back "
+            "with a light check, say NOTHING now and wait for their answer; never read it back "
+            "twice. Only if it was not, read it back now in one short natural sentence, in the "
+            "SAME language you have been speaking with them (never switch to English in a Hindi "
+            "call), ending with a light check ('theek?' in Hindi, 'right?' in English). After "
+            "the elder says yes, call this tool again with the same values to save it.",
         }
     answer = await _answer_after_read_back(ctx, staged.speech_mark)
     if answer is None:
@@ -448,13 +681,14 @@ async def _read_back_gate(
             "status": "not_logged",
             "error": "Not saved: read the entry back and wait for the elder's answer first.",
         }
-    verdict = _answer_verdict(answer)
+    verdict = _confirm_verdict(staged.value, answer)
     if verdict == "unclear":  # keep it staged: a clear yes to a repeated "Sahi hai?" commits it
         return {
             "status": "not_logged",
             "elder_said": answer,
             "error": "Not saved: that was not a clear yes. Answer what they said if needed, then "
-            "ask only 'Sahi hai?' again and call again after they say yes.",
+            "check again in one short sentence ('theek?' / 'right?') and call again after they "
+            "say yes.",
         }
     del ctx.staged[key]
     if verdict == "no":
@@ -466,6 +700,27 @@ async def _read_back_gate(
         }
     ctx.committed[key] = match
     return None
+
+
+def _asked_and_confirmed(speech: list[tuple[str, str]], names: list[str]) -> bool:
+    """The agent's last question named this medicine and the elder's reply was a clear yes."""
+    runs: list[tuple[str, str]] = []
+    for who, text in speech:
+        if runs and runs[-1][0] == who:
+            runs[-1] = (who, runs[-1][1] + text)
+        else:
+            runs.append((who, text))
+    while runs and runs[-1][0] == "agent":  # a warm "bahut achha!" before the tool call
+        runs.pop()
+    if len(runs) < 2 or runs[-2][0] != "agent":
+        return False
+    question = runs[-2][1].lower()
+    if not any(re.search(rf"\b{re.escape(n)}\b", question) for n in names):
+        return False
+    answer = runs[-1][1]
+    words = {w for w in re.split(r"[\s,.!?।]+", answer.lower()) if w}
+    took = bool(words & TOOK_WORDS) and not words & (UNSURE_WORDS | DENY_WORDS)
+    return _answer_verdict(answer) == "yes" or took
 
 
 def _read_back_mark(speech: list[tuple[str, str]]) -> int:
@@ -487,8 +742,8 @@ async def settle_staged(ctx: ToolContext, exclude: str | None = None) -> list[di
     for key, staged in list(ctx.staged.items()):
         if key == exclude:
             continue
-        answer = _answer_now(ctx.speech(), staged.speech_mark)
-        verdict = _answer_verdict(answer) if answer else "unclear"
+        answer = _answer_now(ctx.speech(), staged.speech_mark, first_only=True)
+        verdict = _confirm_verdict(staged.value, answer) if answer else "unclear"
         if verdict == "unclear":
             continue
         del ctx.staged[key]
@@ -513,7 +768,7 @@ async def settle_staged(ctx: ToolContext, exclude: str | None = None) -> list[di
     return saved
 
 
-def _answer_now(speech: list[tuple[str, str]], mark: int) -> str | None:
+def _answer_now(speech: list[tuple[str, str]], mark: int, first_only: bool = False) -> str | None:
     """The elder's latest answer to the agent since ``mark``: their last run of words that
     follows agent speech (so a "no" to a first read-back is superseded by a later "haan")."""
     runs: list[tuple[str, str]] = []  # (speaker, text) with consecutive chunks merged
@@ -528,6 +783,8 @@ def _answer_now(speech: list[tuple[str, str]], mark: int) -> str | None:
             agent_spoke = True
         elif agent_spoke:
             latest = text
+            if first_only:  # the safety net must not use an answer to some later question
+                break
     return (latest or "").strip() or None
 
 
@@ -537,16 +794,38 @@ async def _answer_after_read_back(ctx: ToolContext, mark: int) -> str | None:
     while True:
         answer = _answer_now(ctx.speech(), mark)
         if answer or not ctx.speech() or time.monotonic() >= deadline:
+            if answer and len(answer.split()) <= 3:  # "haan..." may be followed by "nahi nahi"
+                await asyncio.sleep(ANSWER_SETTLE_S)
+                answer = _answer_now(ctx.speech(), mark) or answer
             return answer
         await asyncio.sleep(ANSWER_POLL_S)
+
+
+def _confirm_verdict(value: dict[str, Any], answer: str) -> str:
+    """_answer_verdict for one staged entry. A read-back of a MISSED dose ("Metformin nahi li,
+    theek?") is confirmed by "nahi li" / "no, I didn't" and contradicted by "haan, li thi"."""
+    verdict = _answer_verdict(answer)
+    if value.get("taken") is not False:
+        return verdict
+    words = set(re.split(r"[\s,.!?।]+", answer.lower()))
+    if words & TOOK_WORDS:
+        return "yes" if words & DENY_WORDS else "unclear"
+    return verdict
 
 
 def _answer_verdict(answer: str) -> str:
     """'yes' / 'no' from the first yes-or-no word in the elder's answer. A bare "ji" or "hmm"
     counts as yes; anything else without a yes or no word is 'unclear'."""
     words = [w for w in re.split(r"[\s,.!?।]+", answer.lower()) if w]
-    for word in words:
+    for i, word in enumerate(words):
         if word in AFFIRM_WORDS:
+            # "yes, but I didn't..." and "haan nahi li" are corrections, not confirmations
+            contrast = any(w in CONTRAST_WORDS for w in words)
+            if contrast:
+                return "unclear"
+            if i + 1 < len(words) and words[i + 1] in DENY_WORDS:
+                # "bilkul nahi", "theek nahi" are a no; "haan nahi" contradicts itself
+                return "unclear" if word in PLAIN_YES else "no"
             return "yes"
         if word in DENY_WORDS:
             return "no"
@@ -579,17 +858,62 @@ async def _today_entries(ctx: ToolContext) -> list[dict[str, Any]]:
     ]
 
 
+async def _progress(ctx: ToolContext) -> dict[str, Any]:
+    """The agent's memory of this call: what is already covered, so it never asks it twice, and
+    what is still open. Sent back with every save."""
+    entries = [e for e in await ctx.store.care_log_for_call(ctx.call_id) if not e.get("undone")]
+    doses = {e["value"]["medicine"] for e in entries if e["type"] == "dose"}
+    slots: dict[str, int] = {}  # dose entries per medicine (a twice-a-day tablet needs two)
+    for e in entries:
+        if e["type"] == "dose":
+            slots[e["value"]["medicine"]] = slots.get(e["value"]["medicine"], 0) + 1
+    plan = ctx.elder.get("care_plan", {}).get("medicines", [])
+    return {
+        "call_so_far": {
+            "medicines_covered": sorted(doses),
+            "symptoms_covered": [e["value"]["symptom"] for e in entries if e["type"] == "symptom"],
+            "mood_covered": any(e["type"] == "mood" for e in entries),
+            "things_remembered": sum(1 for e in entries if e["type"] == "note"),
+            "medicines_not_logged_yet": [
+                m["name"] for m in plan if slots.get(m["name"], 0) < max(1, len(m.get("times", [])))
+            ],
+            "reminder": "Covered topics are done: do not ask or say them again. The not-logged "
+            "list is not a to-ask list: skip a medicine the elder already answered, even if "
+            "it was only 'I don't remember'.",
+        }
+    }
+
+
+SLOTS = {
+    "morning": ("morning", "subah", "breakfast", "सुबह"),
+    "afternoon": ("afternoon", "noon", "dopahar", "lunch", "दोपहर"),
+    "evening": ("evening", "shaam", "tea", "शाम"),
+    "night": ("night", "raat", "dinner", "bed", "रात"),
+}
+
+
+def _slot(spoken: str) -> str:
+    """morning / afternoon / evening / night, from words like "subah" or "after lunch"."""
+    text = str(spoken).lower()
+    return next(
+        (slot for slot, words in SLOTS.items() if any(w in text for w in words)), text.strip()
+    )
+
+
 def _match_medicine(elder: dict[str, Any], spoken: str) -> dict[str, Any] | None:
     """Map what the agent passed to a care-plan medicine (name first, then 'BP tablet')."""
     meds = elder.get("care_plan", {}).get("medicines", [])
     text = spoken.lower()
     for med in meds:
         name = med["name"].lower()
-        if name in text or text in name:
+        if name in text or (len(text) >= 3 and text in name):
             return med
     if any(word in text for word in BP_WORDS):
         return next((m for m in meds if m["medicine_class"] == "antihypertensive"), None)
-    return None
+    # "the small white one": match on the colour or shape, only if exactly one tablet fits
+    looks = {w for w in LOOK_WORDS if w in text}
+    fits = [m for m in meds if looks and looks <= set(m.get("appearance", "").lower().split())]
+    return fits[0] if len(fits) == 1 else None
 
 
 def _callback_time(ctx: ToolContext, level: str) -> str:

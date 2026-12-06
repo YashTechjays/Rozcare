@@ -121,6 +121,9 @@ export default function Call() {
         engine.flush() // barge-in: stop the agent's voice now
         setBargeIns((n) => n + 1)
         break
+      case 'flush': // the server cut a repeated sentence: drop what is queued
+        engine.flush()
+        break
       case 'transcript':
         setCaptions((prev) => {
           const last = prev[prev.length - 1]

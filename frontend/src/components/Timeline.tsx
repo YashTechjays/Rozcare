@@ -149,7 +149,7 @@ function Turn({ item, elderName }: { item: TimelineItem; elderName: string }) {
         <div className={`mb-0.5 text-[11px] font-semibold ${agent ? 'text-primary' : 'text-white/70'}`}>
           {agent ? 'RozCare' : elderName.split(' ')[0]} · {timeOf(item.at)}
         </div>
-        {item.text}
+        <span className="[overflow-wrap:anywhere]">{item.text}</span>
       </div>
     </div>
   )
@@ -201,7 +201,7 @@ function Action({ item, onVisit }: { item: TimelineItem; onVisit: Props['onVisit
               {body}
             </>
           ) : (
-            <span className={alert ? 'font-semibold text-ink' : ''}>{item.text}</span>
+            <span className={`${alert ? 'font-semibold text-ink ' : ''}[overflow-wrap:anywhere]`}>{item.text}</span>
           )}
           {item.undone && <span className="ml-2 text-[11px] no-underline">(undone)</span>}
         </div>

@@ -183,7 +183,7 @@ def test_connection_error_is_reported_to_client() -> None:
 
 def test_live_config_options() -> None:
     base = build_live_config(Settings(_env_file=None), "hi")
-    assert base.speech_config is None
+    assert base.speech_config.voice_config.prebuilt_voice_config.voice_name == "Sulafat"  # female
     # defaults: low start sensitivity + 300 ms prefix (TV bursts must not cut the agent off)
     base_vad = base.realtime_input_config.automatic_activity_detection
     assert base_vad.prefix_padding_ms == 300
@@ -511,3 +511,57 @@ def test_live_config_vad_sensitivity_from_settings() -> None:
     assert vad.start_of_speech_sensitivity == types.StartSensitivity.START_SENSITIVITY_LOW
     assert vad.end_of_speech_sensitivity == types.EndSensitivity.END_SENSITIVITY_HIGH
     assert vad.prefix_padding_ms == 300
+
+
+def test_dead_air_gets_one_gentle_check_in_then_a_second_later_and_no_more() -> None:
+    class Recorder:
+        def __init__(self) -> None:
+            self.sent: list[dict] = []
+
+        async def send_realtime_input(self, **kwargs: Any) -> None:
+            self.sent.append(kwargs)
+
+    async def main() -> list[dict]:
+        session = CallSession(
+            "t", "hi", on_audio=lambda c: None, on_event=lambda e: None,
+            settings=Settings(_env_file=None, live_silence_checkin_s=0.2),
+        )  # fmt: skip
+        session._live = Recorder()
+        watcher = asyncio.create_task(session._watch_silence())
+        await asyncio.sleep(0.15)
+        assert not session._live.sent  # no turn has finished yet: nothing to check in on
+        session._turn_done_at = session.timer.clock()
+        await asyncio.sleep(0.9)  # first nudge ~0.2 s, second ~0.4 s later, never a third
+        sent = list(session._live.sent)
+        session.timer._model_speaking = True  # the agent talks again: stays quiet
+        session._silence_nudges = 0
+        session._turn_done_at = session.timer.clock()
+        await asyncio.sleep(0.5)
+        watcher.cancel()
+        return sent + [{"after_speaking": len(session._live.sent) - len(sent)}]
+
+    sent = asyncio.run(main())
+    assert [s.get("text", "")[:15] for s in sent[:-1]] == ["[System note, n"] * 2
+    assert sent[-1] == {"after_speaking": 0}
+
+
+def test_voice_is_pinned_for_the_whole_call_and_per_language() -> None:
+    from app.live.session import DEFAULT_VOICES
+
+    for lang in ("hi", "en"):
+        cfg = build_live_config(Settings(_env_file=None), lang, "prompt")
+        voice = cfg.speech_config.voice_config.prebuilt_voice_config.voice_name
+        assert voice == DEFAULT_VOICES[lang]
+    pinned = build_live_config(Settings(_env_file=None, gemini_voice_name="Aoede"), "en", "p")
+    assert pinned.speech_config.voice_config.prebuilt_voice_config.voice_name == "Aoede"
+
+
+def test_silence_checkin_switched_off_does_not_end_the_call() -> None:
+    turns = [
+        [audio_msg(), content_msg(turn_complete=True)],
+        [audio_msg(), content_msg(turn_complete=True)],
+    ]
+    session, _, audio_out, _ = run_session(
+        turns, settings=Settings(_env_file=None, live_silence_checkin_s=0)
+    )
+    assert len(audio_out) == 2  # the second turn was still received

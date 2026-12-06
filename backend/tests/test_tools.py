@@ -91,11 +91,11 @@ async def test_changed_values_need_a_new_read_back(ctx) -> None:
 
 async def test_read_back_spoken_before_the_first_call_counts(ctx) -> None:
     log = speech_log(ctx)
-    log.extend([("user", "khana kha liya, mood theek hai"), ("agent", "Mood theek, sahi hai?")])
-    mood = {"mood_word": "theek", "score": 3}
-    assert (await tools.dispatch(ctx, "log_mood", mood))["status"] == "read_back_required"
+    log.extend([("user", "halka sar dard hai"), ("agent", "Halka sar dard, sahi hai?")])
+    sym = {"symptom": "sar dard", "since": "morning", "severity": "mild"}
+    assert (await tools.dispatch(ctx, "log_symptom", sym))["status"] == "read_back_required"
     log.append(("user", "haan ji"))
-    assert (await tools.dispatch(ctx, "log_mood", mood))["status"] == "logged"
+    assert (await tools.dispatch(ctx, "log_symptom", sym))["status"] == "logged"
 
 
 async def test_possible_emergency_is_logged_without_read_back(ctx) -> None:
@@ -120,12 +120,12 @@ def test_answer_verdict() -> None:
 
 async def test_unclear_answer_keeps_entry_staged_until_a_clear_yes(ctx) -> None:
     log = speech_log(ctx)
-    mood = {"mood_word": "theek", "score": 3}
-    await tools.dispatch(ctx, "log_mood", mood)
-    log.extend([("agent", "Mann theek hai, sahi hai?"), ("user", "Ji, suniye, koi aa sakta hai?")])
-    assert (await tools.dispatch(ctx, "log_mood", mood))["status"] == "not_logged"
-    log.extend([("agent", "Main puchh leti hoon. Mann theek hai, sahi hai?"), ("user", "haan")])
-    assert (await tools.dispatch(ctx, "log_mood", mood))["status"] == "logged"
+    sym = {"symptom": "sar dard", "since": "morning", "severity": "mild"}
+    await tools.dispatch(ctx, "log_symptom", sym)
+    log.extend([("agent", "Sar dard hai, sahi hai?"), ("user", "Ji, suniye, koi aa sakta hai?")])
+    assert (await tools.dispatch(ctx, "log_symptom", sym))["status"] == "not_logged"
+    log.extend([("agent", "Main puchh leti hoon. Sar dard hai, sahi hai?"), ("user", "haan")])
+    assert (await tools.dispatch(ctx, "log_symptom", sym))["status"] == "logged"
 
 
 async def test_correction_keeps_only_the_evening_dose(ctx) -> None:
@@ -379,17 +379,17 @@ async def test_confirmed_entry_is_saved_even_if_the_model_skips_the_commit(ctx) 
     assert again["alert_id"] == alerts[0]["id"]
 
 
-async def test_end_of_call_settle_saves_a_confirmed_mood_and_drops_a_denied_dose(ctx) -> None:
+async def test_end_of_call_settle_saves_a_confirmed_symptom_and_drops_a_denied_dose(ctx) -> None:
     log = speech_log(ctx)
     await tools.dispatch(ctx, "log_dose", DOSE)
     log.extend([("agent", "Amlodipine le li, sahi hai?"), ("user", "nahi, abhi nahi li")])
-    await tools.dispatch(ctx, "log_mood", {"mood_word": "udaas", "score": 2})
-    log.extend([("agent", "Mann udaas hai, sahi hai?"), ("user", "haan ji")])
+    await tools.dispatch(
+        ctx, "log_symptom", {"symptom": "sar dard", "since": "morning", "severity": "mild"}
+    )
+    log.extend([("agent", "Sar dard hai, sahi hai?"), ("user", "haan ji")])
     saved = await tools.settle_staged(ctx)
-    assert [e["type"] for e in saved] == ["mood"]
-    assert [e["type"] for e in await active_entries(ctx)] == ["mood"]
-    alerts = await ctx.store.list_alerts(call_id=ctx.call_id)
-    assert [a["rule_id"] for a in alerts] == ["R-05"]  # low mood → amber, server-side
+    assert [e["type"] for e in saved] == ["symptom"]
+    assert [e["type"] for e in await active_entries(ctx)] == ["symptom"]
 
 
 async def test_latest_answer_counts_after_a_second_read_back(ctx) -> None:

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from google.genai import types
 
+from app.profile import NOTE_KINDS
+
 _READ_BACK = (
-    " Two steps: the first call only stages the entry and returns read_back_required; read it "
-    "back, ask 'Sahi hai?', and after the elder says yes call again with the same values to save."
+    " If the result is logged, it is saved: say a short warm word and move on. If it is "
+    "read_back_required, read it back in one natural sentence with a light check ('theek?', "
+    "'right?'), and after the elder says yes call again with the same values to save."
 )
 
 
@@ -57,7 +60,8 @@ DECLARATIONS: list[dict] = [
     ),
     _decl(
         "log_mood",
-        "Record the elder's mood, only from what they said." + _READ_BACK,
+        "Record the elder's mood from how they came across in the call. One call saves it at "
+        "once: do not read it back or ask them to confirm it.",
         {
             "mood_word": {"type": "STRING", "description": "The elder's own word for their mood"},
             "score": {
@@ -98,13 +102,27 @@ DECLARATIONS: list[dict] = [
         ["text"],
     ),
     _decl(
+        "remember",
+        "Silently save ONE short fact the elder shared about their own life (family news, what "
+        "they like, a worry, a habit) so the next call can be personal. No read-back, and "
+        "do not announce it, except kind 'message' (they want someone to call or be told "
+        "something): then follow the result's say. Do not save doses or symptoms here (a dose "
+        "they are unsure about is fine, as kind health).",
+        {
+            "kind": {"type": "STRING", "enum": NOTE_KINDS},
+            "note": {"type": "STRING", "description": "One short sentence, in English"},
+        },
+        ["kind", "note"],
+    ),
+    _decl(
         "undo_last_action",
         "Undo the last entry logged in this call, when the elder says it was wrong.",
     ),
     _decl(
         "end_call",
-        "End the call. Every call must end with this. Call it right after your short spoken "
-        "summary, or as soon as the elder says goodbye or has nothing more, then say goodbye.",
+        "End the call. Every call must end with this. Call it when you are ready to close, or "
+        "as soon as the elder says goodbye or has nothing more, BEFORE saying anything; the "
+        "result tells you how to close, then give that one warm closing turn.",
         {
             "summary": {
                 "type": "STRING",

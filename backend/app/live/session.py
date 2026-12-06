@@ -23,7 +23,7 @@ from google.genai import types
 from app.calltrace import NullTrace, Trace
 from app.config import Settings, get_settings
 from app.live.noise_gate import NoiseGate
-from app.live.prompts import KICKOFF_TEXT, build_system_prompt
+from app.live.prompts import KICKOFF_TEXT, SILENCE_AGAIN_TEXT, SILENCE_TEXT, build_system_prompt
 from app.live.tool_specs import live_tools
 from app.metrics import TurnTimer
 
@@ -43,6 +43,9 @@ _STREAM_END = b""  # queue sentinel: tell the Live API the mic stream paused (mu
 HANGUP_FALLBACK_S = 20.0
 
 LANGUAGE_CODES = {"hi": "hi-IN", "en": "en-US"}
+# The agent speaks as a woman ("main bol rahi hoon"), so the voice must be a female one. Warm,
+# gentle prebuilt voices; GEMINI_VOICE_NAME overrides both. Prebuilt voices are multilingual.
+DEFAULT_VOICES = {"hi": "Sulafat", "en": "Vindemiatrix"}
 _START_SENSITIVITY = {
     "low": types.StartSensitivity.START_SENSITIVITY_LOW,
     "high": types.StartSensitivity.START_SENSITIVITY_HIGH,
@@ -64,6 +67,18 @@ MIN_CALL_S_FOR_FAREWELL = 20.0
 # Within one reply, a pause this long between audio chunks is a stall on Gemini's side or the
 # network (the elder hears the agent stop mid-sentence); log it so it can be told from a bug.
 STREAM_GAP_S = 1.5
+REPEAT_WORDS = 6  # a run of this many words said twice in one turn = the model is looping
+
+
+def _says_again(said: str, new: str) -> bool:
+    """True when the last REPEAT_WORDS words of `said + new` already appeared earlier in `said`.
+    Short or one-word runs ("A, A, A" while spelling) never count."""
+    words = re.findall(r"[\w']+", (said + new).lower())
+    tail = words[-REPEAT_WORDS:]
+    if len(tail) < REPEAT_WORDS or len(set(tail)) < 3 or sum(map(len, tail)) < 20:
+        return False
+    head = words[:-REPEAT_WORDS]
+    return any(head[i : i + REPEAT_WORDS] == tail for i in range(len(head) - REPEAT_WORDS + 1))
 
 
 class LiveConfigError(RuntimeError):
@@ -115,12 +130,9 @@ def build_live_config(
     system_prompt: str | None = None,
     tools: list[types.Tool] | None = None,
 ) -> types.LiveConnectConfig:
-    voice = (
-        types.VoiceConfig(
-            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=settings.gemini_voice_name)
-        )
-        if settings.gemini_voice_name
-        else None
+    voice_name = settings.gemini_voice_name or DEFAULT_VOICES.get(language, "Sulafat")
+    voice = types.VoiceConfig(
+        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice_name)
     )
     language_code = LANGUAGE_CODES.get(language) if settings.live_set_language_code else None
     speech = (
@@ -217,10 +229,16 @@ class CallSession:
         self._goodbye_spoken = False
         self._hangup_sent = False
         self._turn_agent_text = ""  # what the agent said in the current turn
+        self._turn_said = ""  # same, for the repeat guard (also reset on barge-in)
+        self._playback_end = 0.0  # when the caller will have heard everything sent so far
+        self._cut_repeat = False  # the rest of this turn's audio is being dropped
         self._started_at: float | None = None
         self._turn_boundary = True  # next transcript text starts a new entry
         self._last_model_audio_at: float | None = None  # within the current reply
         self.stream_gaps = 0
+        self._turn_done_at: float | None = None  # when the agent last finished a turn
+        self._silence_nudges = 0
+        self._last_nudge_at = 0.0
 
     # --- adapter-facing API -------------------------------------------------------------------
 
@@ -327,6 +345,10 @@ class CallSession:
             asyncio.create_task(self._pump_down(live), name="downlink"),
             asyncio.create_task(self._closed.wait(), name="hangup"),
         ]
+        if (
+            self._settings.live_silence_checkin_s > 0
+        ):  # 0 = never; a finished task would end the call
+            tasks.append(asyncio.create_task(self._watch_silence(), name="silence"))
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         finally:
@@ -336,6 +358,39 @@ class CallSession:
         for task in done:
             if not task.cancelled() and (exc := task.exception()) is not None:
                 raise exc
+
+    async def _watch_silence(self) -> None:
+        """Dead air: nobody has spoken for a few seconds and the agent is not mid-turn or mid-tool.
+        Send one gentle system nudge so the agent checks in (twice at most, the second after a
+        longer wait), instead of leaving an older person wondering if anyone is there."""
+        wait = self._settings.live_silence_checkin_s
+        if wait <= 0:
+            return
+        clock = self.timer.clock
+        while True:
+            await asyncio.sleep(min(0.5, wait / 4))
+            done = self._turn_done_at
+            if (
+                done is None
+                or self.timer.model_speaking
+                or self._tool_lock.locked()
+                or self._goodbye_spoken
+                or self._end_requested
+                or self._muted
+            ):
+                continue
+            voiced = self.timer.last_voiced_at or 0.0
+            if voiced > self._last_nudge_at:
+                self._silence_nudges = 0  # they spoke (or coughed): start counting again
+            if self._silence_nudges >= 2:
+                continue
+            now = clock()
+            if now - max(done, voiced) < wait * (1 + self._silence_nudges):
+                continue
+            self._silence_nudges += 1
+            self._last_nudge_at = self._turn_done_at = now
+            self._log("silence_checkin", nudge=self._silence_nudges)
+            self._send_update(SILENCE_TEXT if self._silence_nudges == 1 else SILENCE_AGAIN_TEXT)
 
     async def _pump_up(self, live: Any) -> None:
         while True:
@@ -402,12 +457,27 @@ class CallSession:
         if sc.interrupted:
             self._last_model_audio_at = None
             self._turn_boundary = True
+            self._turn_said, self._cut_repeat = "", False
+            self._playback_end = 0.0
             self.timer.on_interrupted()
             self._log("barge_in", count=self.timer.barge_ins)
             await self._emit({"type": "interrupted"})
 
         if sc.input_transcription is not None and sc.input_transcription.text:
             await self._add_transcript("user", sc.input_transcription.text)
+
+        out_text = sc.output_transcription.text if sc.output_transcription is not None else None
+        if out_text:
+            out_text = _TRANSCRIPT_MARKUP.sub("", out_text)
+        if out_text and not self._cut_repeat and _says_again(self._turn_said, out_text):
+            # The model said a sentence, paused, and began it again. Stop the caller hearing
+            # it: drop the rest of this turn and flush what the browser has queued.
+            self._cut_repeat = True
+            self._log("repeat_cut", text=out_text)
+            self.trace.event("repeat_cut", said=self._turn_said, again=out_text)
+            await self._emit({"type": "flush"})
+        if out_text and not self._cut_repeat:
+            self._turn_said += out_text
 
         if sc.model_turn is not None:
             for part in sc.model_turn.parts or []:
@@ -423,18 +493,23 @@ class CallSession:
                     self._log("turn_latency", **record.as_dict())
                     self.trace.event("turn_latency", **record.as_dict())
                     await self._emit({"type": "latency", **record.as_dict()})
+                if self._cut_repeat:
+                    continue
+                # 24 kHz PCM16 mono = 48000 bytes/s; Gemini generates faster than it plays
+                self._playback_end = max(self._playback_end, self.timer.clock()) + (
+                    len(part.inline_data.data) / 48000
+                )
                 self.trace.agent_audio(part.inline_data.data)
                 await self._safe(self._on_audio(part.inline_data.data))
 
-        out_text = sc.output_transcription.text if sc.output_transcription is not None else None
-        if out_text:
-            out_text = _TRANSCRIPT_MARKUP.sub("", out_text)
-            if out_text.strip(" -\n"):  # the model sometimes emits bare "---" lines
-                await self._add_transcript("agent", out_text)
+        if out_text and not self._cut_repeat and out_text.strip(" -\n"):  # skip bare "---" lines
+            await self._add_transcript("agent", out_text)
 
         if sc.turn_complete:
             self._last_model_audio_at = None
             self._turn_boundary = True
+            self._turn_done_at = max(self.timer.clock(), self._playback_end)
+            self._turn_said, self._cut_repeat = "", False
             self.timer.on_turn_complete()
             await self._emit({"type": "turn_complete"})
             while self._pending_updates and not self.timer.model_speaking:
