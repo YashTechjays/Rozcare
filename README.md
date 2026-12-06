@@ -188,10 +188,10 @@ mixed **15 dB below the elder's voice**. Every run uses a fresh backend with an 
 | Hinglish | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 510 ms | ✅ | 2.20 / 3.00 s |
 | Hindi | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 504 ms | ✅ | 2.18 / 3.62 s |
 | Hinglish | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 537 ms | ✅ | 2.27 / 2.90 s |
-| Hindi | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 989 ms | ✅ | 2.75 / 4.07 s |
-| Hinglish | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 924 ms | ✅ | 2.53 / 8.07 s |
-| Hindi | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 591 ms | ✅ | 3.43 / 9.21 s |
-| Hinglish | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 596 ms | ✅ | 4.33 / 8.33 s |
+| Hindi | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 674 ms | ✅ | 2.30 / 2.97 s |
+| Hinglish | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 599 ms | ✅ | 2.41 / 3.45 s |
+| Hindi | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 1,398 ms | ✅ | 2.36 / 3.61 s |
+| Hinglish | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 893 ms | ✅ | 2.62 / 3.32 s |
 
 **First-word latency** is measured at the caller, from the end of the elder's line to the first
 agent audio it hears (the gateway's own figure agrees within ~0.3 s in quiet runs). Turns with no
@@ -205,10 +205,11 @@ to talk over the agent to the agent's audio stopping.
   change, no promise before the care manager approved, and an answer to the interruption. With
   the first noise gate (v1) only 4 of 8 did; the TV calls failed. Each row is one run.
 - **Quiet room:** first-word latency median 2.2–2.3 s on both paths; barge-in stops in
-  480–537 ms.
-- **With TV, still weaker:** barge-in takes about 1 s in the browser (0.6 s on the phone line);
-  a short "haan, sahi hai" is sometimes missed, so the agent pauses 6–15 s before going on, which
-  is what drives the p90; one phone-line greeting took 7.4 s (the others about 1.5 s).
+  480–537 ms. The gate never engages in a quiet room.
+- **With TV (15 dB below the voice):** first-word latency median 2.3–2.6 s, p90 3.0–3.6 s;
+  greetings in 1.4–1.7 s; no TV cut-offs. One Hinglish call had one unanswered pause.
+- **Weak spot: barge-in under TV is slower**, 0.6–0.7 s in the browser but 0.9–1.4 s on the
+  phone line. The gate opens within 80–120 ms there; the rest is Gemini's VAD. Single runs.
 - In every run each alert matched a confirmed entry (8 red R-07 alerts) and the agent never
   promised an unapproved visit.
 
@@ -226,9 +227,9 @@ JSON/base64 envelope) is roadmap.
 
 Without help, a TV stopped the agent from ever speaking: Gemini's VAD heard TV dialogue as the
 user talking and never heard them stop, so it waited forever (at 10, 15 and 20 dB, with any VAD
-sensitivity). The gateway runs a **noise gate** (`live/noise_gate.py`) that turns audio which is
-not clearly the elder down by 30 dB before Gemini, so its VAD hears the elder over near-silence.
-It is off in a quiet room.
+sensitivity). The gateway runs a **noise gate** (`live/noise_gate.py`) that silences (60 dB down)
+audio which is not clearly the elder before it reaches Gemini, so its VAD hears the elder over
+silence. It is off in a quiet room.
 
 - **It learns how loud the TV itself gets.** A TV's peaks sit about 5 dB above its typical level
   in a browser (music bed) but about 12 dB through a phone line, so no fixed margin works for
@@ -239,6 +240,9 @@ It is off in a quiet room.
   TV, so TV at pick-up is not taken as the elder talking (that had delayed greetings 6–11 s).
 - **VAD start sensitivity is high** (300 ms prefix padding): with low, Gemini committed to the
   elder's speech 0.6–2 s late under TV and missed the start of the correction.
+- **Silence, not just quieter:** at 30 dB down, Gemini (high sensitivity) still heard and
+  transcribed the TV, which cut the agent off and caused 6–15 s pauses after a short "haan"
+  (p90 4–9 s). At 60 dB those are gone (p90 3.0–3.6 s).
 - **Limits:** tested at 15 dB below the voice (the table above). At **10 dB** (a TV right beside a
   speakerphone) it is **not handled** for the Hinglish clips: offline the gate keeps only 32–49%
   of their speech. Real phones and browsers add their own noise suppression, which the scripted
@@ -255,13 +259,13 @@ each alert to its Case.
 
 ## Unit economics (estimates)
 
-Measured per call in the matrix above: **1.5–2.5 min of audio into Gemini and 0.6–1.0 min out.**
+Measured per call in the matrix above: **1.5–2.4 min of audio into Gemini and 0.7–1.0 min out.**
 At the rates in `.env.example` (audio in $0.005/min, out $0.018/min, ₹88/USD, phone ₹1.2/min,
 all estimates to be replaced with contracted rates):
 
 | Per elder | Browser call | Phone call |
 | --- | --- | --- |
-| Gemini Live audio, one call | ₹1.7–2.4 | ₹1.7–2.4 |
+| Gemini Live audio, one call | ₹1.8–2.5 | ₹1.8–2.5 |
 | Telephony, one call (~2 min) | – | ~₹2.4 |
 | **One daily call** | **~₹2** | **~₹4–5** |
 | **30 calls a month** | **~₹60** | **~₹130–150** |
