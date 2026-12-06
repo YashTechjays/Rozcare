@@ -195,8 +195,9 @@ a model round trip (our tools answer in under 5 ms). **Barge-in stop** is from t
 to talk over the agent to the agent's audio stopping.
 
 **What this shows, honestly:**
-- **Quiet room: 4/4 calls passed every check**, browser and phone, Hindi and Hinglish, each with a
-  real Salesforce Case, visit comment and status change. An earlier matrix (same settings, CRM
+- **Quiet room: 4/4 calls passed the whole story** (correction, R-07, Salesforce Case with visit
+  comment and status change, no unapproved promise, interruption answered), browser and phone,
+  Hindi and Hinglish. Barge-in stopped within 0.6 s in 3 of 4 (714 ms on the Hindi phone run). An earlier matrix (same settings, CRM
   off) gave the same: 4/4 quiet calls passed the story checks, barge-in 503–543 ms.
 - **TV 15 dB below the voice: not yet reliable.** Across both matrices the dizziness alert fired
   in 5 of 8 TV calls and barge-in was caught in 4 of 8. Failures are mishearing (short answers
