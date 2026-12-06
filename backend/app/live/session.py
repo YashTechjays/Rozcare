@@ -124,6 +124,16 @@ def make_genai_client(settings: Settings) -> genai.Client:
     )
 
 
+ACK_BEFORE_TOOLS = """
+
+SPEAK FIRST, THEN SAVE
+- When the elder's answer means you will call log_dose, log_symptom or log_mood, first say a very
+  short warm acknowledgement in the language of the call ("Achha ji." / "Okay ji."), two or three
+  words, and only then call the tool. Never say the read-back or the next question before the tool
+  result arrives; they come after it, as usual.
+"""
+
+
 def build_live_config(
     settings: Settings,
     language: str,
@@ -156,9 +166,12 @@ def build_live_config(
         if vad
         else None
     )
+    instruction = system_prompt or build_system_prompt(settings.provider_name, language)
+    if settings.live_ack_before_tools:
+        instruction += ACK_BEFORE_TOOLS
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
-        system_instruction=system_prompt or build_system_prompt(settings.provider_name, language),
+        system_instruction=instruction,
         tools=tools,
         speech_config=speech,
         realtime_input_config=realtime_input,
@@ -166,6 +179,15 @@ def build_live_config(
         output_audio_transcription=types.AudioTranscriptionConfig(),
         context_window_compression=types.ContextWindowCompressionConfig(
             sliding_window=types.SlidingWindow()
+        ),
+        enable_affective_dialog=True if settings.live_affective_dialog else None,
+        proactivity=(
+            types.ProactivityConfig(proactive_audio=True) if settings.live_proactive_audio else None
+        ),
+        thinking_config=(
+            types.ThinkingConfig(thinking_budget=settings.live_thinking_budget)
+            if settings.live_thinking_budget >= 0
+            else None
         ),
     )
 

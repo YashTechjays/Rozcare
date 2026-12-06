@@ -14,7 +14,9 @@ from fastapi.staticfiles import StaticFiles
 
 from app.adapters.web import router as web_call_router
 from app.api import router as api_router
+from app.background import spawn
 from app.config import get_settings
+from app.integrations import ticket_sync
 from app.seed import seed_if_empty
 from app.store import get_store
 
@@ -54,7 +56,15 @@ _log_to_file()
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if await seed_if_empty(get_store()):
         log.info("seeded the empty %s store with synthetic elders", settings.store_backend)
+    pull = None
+    client = ticket_sync.get_ticket_client()
+    if settings.crm_pull_interval_s > 0 and client.enabled:
+        pull = spawn(
+            ticket_sync.pull_loop(get_store(), client, settings.crm_pull_interval_s), "crm-pull"
+        )
     yield
+    if pull is not None:
+        pull.cancel()
 
 
 app = FastAPI(title="RozCare", version="0.1.0", lifespan=lifespan)

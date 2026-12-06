@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     # Speech Gemini needs before it commits to "the user started talking" (0 = API default).
     # Higher values ignore short bursts (a loud TV syllable) at the cost of a later barge-in.
     live_vad_prefix_padding_ms: int = 300
+    # Native-audio features, off by default and measured before turning on (DECISIONS.md):
+    # affective dialog adapts tone to the caller's; proactive audio lets the model stay silent
+    # for speech not meant for it (a TV); thinking budget -1 = API default, 0 = no thinking.
+    live_affective_dialog: bool = False
+    live_proactive_audio: bool = False
+    live_thinking_budget: int = -1
+    # Latency: on a turn that saves an entry, say a short acknowledgement before the tool call,
+    # so the elder hears the agent before the function-call round trip (~1 s) completes.
+    live_ack_before_tools: bool = False
 
     provider_name: str = "RozCare Care Partners"
     frontend_origin: str = "http://localhost:5173"
@@ -66,6 +75,9 @@ class Settings(BaseSettings):
     salesforce_instance_url: str = ""
     salesforce_client_id: str = ""
     salesforce_client_secret: str = ""
+    # Pull CRM status back: every N seconds, ask the CRM for the status of each open alert's
+    # ticket; a ticket closed there closes the alert here (0 = off).
+    crm_pull_interval_s: float = 30.0
 
     # When the care manager promises to call back, by alert level (minutes from now)
     callback_minutes_red: int = 30

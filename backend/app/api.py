@@ -243,6 +243,14 @@ async def decide_visit(visit_id: str, body: Decision) -> dict[str, Any]:
     return visit
 
 
+@router.post("/alerts/sync-crm")
+async def sync_crm() -> dict[str, Any]:
+    """Pull ticket status from the CRM now (it also runs every CRM_PULL_INTERVAL_S)."""
+    changed = await ticket_sync.pull_ticket_updates(get_store(), ticket_sync.get_ticket_client())
+    return {"changed": [{"id": a["id"], "state": a["state"], "crm_status": a.get("crm_status")}
+                        for a in changed]}  # fmt: skip
+
+
 @router.post("/alerts/{alert_id}/decision")
 async def decide_alert(alert_id: str, body: Decision) -> dict[str, Any]:
     store = get_store()

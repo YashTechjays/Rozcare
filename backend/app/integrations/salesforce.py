@@ -154,6 +154,11 @@ class SalesforceClient:
             return {}
         return await self._request("PATCH", f"/sobjects/Case/{ticket_id}", payload)
 
+    async def ticket_status(self, ticket_id: Any) -> dict[str, Any]:
+        """The Case's status as people set it in Salesforce, for the pull back into RozCare."""
+        case = await self._request("GET", f"/sobjects/Case/{ticket_id}?fields=Status,IsClosed")
+        return {"status": case.get("Status"), "closed": bool(case.get("IsClosed"))}
+
     # --- internals ----------------------------------------------------------------------------
 
     async def _fetch_token(self, client: httpx.AsyncClient) -> None:

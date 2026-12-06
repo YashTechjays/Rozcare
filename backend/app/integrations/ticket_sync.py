@@ -130,6 +130,55 @@ async def note_alert_decision(store: Store, fd: TicketClient, alert_id: str) -> 
     await _ticket_update(store, fd, "alert", {**alert, "alert_id": alert_id}, body, status)
 
 
+async def pull_ticket_updates(store: Store, fd: TicketClient) -> list[dict[str, Any]]:
+    """Bring CRM-side changes back: record each open alert's ticket status, and close the alert
+    when its ticket was closed in the CRM (a care manager working in Salesforce, not in the
+    console). Returns the alerts that changed."""
+    if not fd.enabled:
+        return []
+    changed: list[dict[str, Any]] = []
+    for alert in await store.list_alerts():
+        ticket_id = alert.get("freshdesk_ticket_id")
+        if not ticket_id or alert["state"] in ("closed", "rejected"):
+            continue
+        try:
+            remote = await fd.ticket_status(ticket_id)
+        except TicketingError as exc:
+            log.warning("reading ticket %s failed: %s", ticket_id, exc)
+            continue
+        fields: dict[str, Any] = {}
+        if remote["status"] != alert.get("crm_status"):
+            fields["crm_status"] = remote["status"]
+        if remote["closed"]:
+            fields.update(state="closed", decided_by=f"{fd.provider} (closed there)")
+            # a visit still waiting for approval cannot be approved once the case is closed
+            for visit in await store.list_visits(alert_id=alert["id"]):
+                if visit["state"] == "pending_approval":
+                    by = f"{fd.provider} (case closed)"
+                    await store.update_visit(visit["id"], state="rejected", approved_by=by)
+                    bus.publish(
+                        "visit.updated",
+                        call_id=visit.get("call_id"),
+                        visit_id=visit["id"],
+                        state="rejected",
+                    )
+        if fields:
+            updated = await store.update_alert(alert["id"], **fields)
+            bus.publish("alert.updated", call_id=alert.get("call_id"), alert_id=alert["id"],
+                        **fields)  # fmt: skip
+            changed.append(updated)
+    return changed
+
+
+async def pull_loop(store: Store, fd: TicketClient, interval_s: float) -> None:
+    while True:
+        await asyncio.sleep(interval_s)
+        try:
+            await pull_ticket_updates(store, fd)
+        except Exception:  # never let one bad poll stop the loop
+            log.exception("CRM pull failed")
+
+
 async def _ticket_update(
     store: Store, fd: TicketClient, kind: str, doc: dict, body_html: str, status: int
 ) -> None:

@@ -142,3 +142,15 @@ def test_html_to_text() -> None:
     assert (
         html_to_text("<p>a &amp; b</p><ul><li>one</li><li>two</li></ul>") == "a & b\n\n- one\n- two"
     )
+
+
+async def test_ticket_status_reads_status_and_is_closed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if (resp := token_response(request)) is not None:
+            return resp
+        assert request.method == "GET"
+        assert request.url.path == "/services/data/v62.0/sobjects/Case/500X"
+        assert request.url.params["fields"] == "Status,IsClosed"
+        return httpx.Response(200, json={"Status": "Closed", "IsClosed": True})
+
+    assert await make_client(handler).ticket_status("500X") == {"status": "Closed", "closed": True}

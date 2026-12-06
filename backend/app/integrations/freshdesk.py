@@ -100,7 +100,15 @@ class FreshdeskClient:
     async def update_ticket(self, ticket_id: int, **fields: Any) -> dict[str, Any]:
         return await self._request("PUT", f"/api/v2/tickets/{ticket_id}", fields)
 
-    async def _request(self, method: str, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    async def ticket_status(self, ticket_id: int) -> dict[str, Any]:
+        ticket = await self._request("GET", f"/api/v2/tickets/{ticket_id}", None)
+        status = ticket.get("status")
+        names = {2: "Open", 3: "Pending", 4: "Resolved", 5: "Closed"}
+        return {"status": names.get(status, str(status)), "closed": status in (4, 5)}
+
+    async def _request(
+        self, method: str, path: str, payload: dict[str, Any] | None
+    ) -> dict[str, Any]:
         if not self.enabled:
             raise FreshdeskError("Freshdesk is not configured (FRESHDESK_DOMAIN / API key)")
         url = f"https://{self.domain}{path}"
