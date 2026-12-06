@@ -84,6 +84,8 @@ def test_call_socket_round_trip(fake_live: FakeLive) -> None:
         assert done["call"]["status"] == "completed"
         assert done["call"]["cost_inr"] is not None
         assert [t["text"] for t in done["call"]["turns"]] == ["Namaste Kamla ji"]
+        # the elder never spoke: no "checked in with her today" message to the family
+        assert not [i for i in done["timeline"] if i["kind"] == "notification"]
 
     # the prompt was built from Kamla's record and the tools were declared
     assert "Kamla" in str(fake_live.config.system_instruction)

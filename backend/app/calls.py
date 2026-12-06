@@ -193,7 +193,9 @@ class LiveCall:
             quality=quality,
             cost_inr=cost,
         )
-        if status == "completed" and session.transcript:
+        # Only when the elder actually spoke: a call that was answered and dropped at the
+        # greeting must not tell the family "RozCare checked in with her today".
+        if status == "completed" and any(t["speaker"] == "user" for t in session.transcript):
             spawn(self._family_summary(call), name=f"family-summary-{call_id}")
 
     async def _family_summary(self, call: dict[str, Any]) -> None:
