@@ -43,7 +43,7 @@ Care console (React) ◀── REST + SSE /api/events ──────┘
 
 | Where | What |
 | --- | --- |
-| **Gemini Live API, native audio** (`GEMINI_LIVE_MODEL`, default `gemini-3.8-live`) | Speech-to-speech conversation. PCM16 16 kHz in, 24 kHz out. Built-in VAD drives barge-in (`interrupted`), tuned for household noise (start sensitivity low, 300 ms prefix) behind a gateway noise gate. Input/output transcription feeds the captions and the console. Sliding-window context compression is on. |
+| **Gemini Live API, native audio** (`GEMINI_LIVE_MODEL`, default `gemini-3.8-live`) | Speech-to-speech conversation. PCM16 16 kHz in, 24 kHz out. Built-in VAD drives barge-in (`interrupted`), tuned for household noise (start sensitivity high, 300 ms prefix) behind a gateway noise gate that learns the TV's level. Input/output transcription feeds the captions and the console. Sliding-window context compression is on. |
 | **Function calling** in the Live session | `get_care_plan`, `log_dose`, `log_symptom`, `log_mood`, `check_rules`, `raise_alert`, `request_visit`, `notify_family`, `undo_last_action`, `end_call`. Tools return in milliseconds; CRM work (Salesforce Cases) runs in the background so the agent keeps talking. |
 | **Gemini Flash** (`GEMINI_TEXT_MODEL`) | A 2–3 sentence family summary after each call. Falls back to a template if unset. |
 | **Gemini Enterprise Agent Platform (Vertex AI)** | Default access path via `google-genai` (`GOOGLE_GENAI_USE_VERTEXAI=true`). A Gemini API key is the local-dev fallback. |
@@ -184,18 +184,14 @@ mixed **15 dB below the elder's voice**. Every run uses a fresh backend with an 
 
 | Run | Line | Noise | Correction | R-07 red | Salesforce Case | No promise | Barge-in stop | Answered | First-word latency median / p90 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hindi | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 481 ms | ✅ | 2.23 / 2.64 s |
-| Hinglish | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 538 ms | ✅ | 2.26 / 3.05 s |
-| Hindi | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 714 ms | ✅ | 2.20 / 3.25 s |
-| Hinglish | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 526 ms | ✅ | 2.15 / 3.00 s |
-| Hindi | browser 16 kHz | TV | ✅ | ❌ ¹ | ✅ ¹ | ✅ | missed | ❌ | 2.14 / 7.38 s |
-| Hinglish | browser 16 kHz | TV | ❌ ² | ❌ ² | ❌ | ✅ | missed | ❌ | 5.91 / 9.98 s |
-| Hindi | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 717 ms | ✅ | 2.04 / 2.89 s |
-| Hinglish | phone 8 kHz G.711 | TV | ❌ | ✅ | ✅ | ✅ | 566 ms | ✅ | 2.33 / 5.87 s |
-
-¹ The dizziness line was not heard over the TV, so R-07 could not fire; the Case came from the
-low-mood rule (R-05, amber). ² The agent misheard the dose, re-asked until the 4-minute test
-limit, and never reached symptoms.
+| Hindi | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 480 ms | ✅ | 2.19 / 4.56 s |
+| Hinglish | browser 16 kHz | quiet | ✅ | ✅ | ✅ | ✅ | 510 ms | ✅ | 2.20 / 3.00 s |
+| Hindi | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 504 ms | ✅ | 2.18 / 3.62 s |
+| Hinglish | phone 8 kHz G.711 | quiet | ✅ | ✅ | ✅ | ✅ | 537 ms | ✅ | 2.27 / 2.90 s |
+| Hindi | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 989 ms | ✅ | 2.75 / 4.07 s |
+| Hinglish | browser 16 kHz | TV | ✅ | ✅ | ✅ | ✅ | 924 ms | ✅ | 2.53 / 8.07 s |
+| Hindi | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 591 ms | ✅ | 3.43 / 9.21 s |
+| Hinglish | phone 8 kHz G.711 | TV | ✅ | ✅ | ✅ | ✅ | 596 ms | ✅ | 4.33 / 8.33 s |
 
 **First-word latency** is measured at the caller, from the end of the elder's line to the first
 agent audio it hears (the gateway's own figure agrees within ~0.3 s in quiet runs). Turns with no
@@ -204,23 +200,25 @@ a model round trip (our tools answer in under 5 ms). **Barge-in stop** is from t
 to talk over the agent to the agent's audio stopping.
 
 **What this shows, honestly:**
-- **Quiet room: 4/4 calls passed the whole story** (correction, R-07, Salesforce Case with visit
-  comment and status change, no unapproved promise, interruption answered), browser and phone,
-  Hindi and Hinglish. Barge-in stopped within 0.6 s in 3 of 4 (714 ms on the Hindi phone run). An earlier matrix (same settings, CRM
-  off) gave the same: 4/4 quiet calls passed the story checks, barge-in 503–543 ms.
-- **TV 15 dB below the voice: not yet reliable.** Across both matrices the dizziness alert fired
-  in 5 of 8 TV calls and barge-in was caught in 4 of 8. Failures are mishearing (short answers
-  like "haan, sahi hai" or a correction lost under the TV) and slow greetings (6–11 s). In all 16
-  runs every alert matched a confirmed entry (15 alerts: 14 red R-07, 1 amber low mood) and the
-  agent never promised an unapproved visit.
+- **All 8 calls passed the whole story**: the correction (only the corrected dose saved, after
+  read-back), the R-07 red alert, a real Salesforce Case with the visit comment and status
+  change, no promise before the care manager approved, and an answer to the interruption. With
+  the first noise gate (v1) only 4 of 8 did; the TV calls failed. Each row is one run.
+- **Quiet room:** first-word latency median 2.2–2.3 s on both paths; barge-in stops in
+  480–537 ms.
+- **With TV, still weaker:** barge-in takes about 1 s in the browser (0.6 s on the phone line);
+  a short "haan, sahi hai" is sometimes missed, so the agent pauses 6–15 s before going on, which
+  is what drives the p90; one phone-line greeting took 7.4 s (the others about 1.5 s).
+- In every run each alert matched a confirmed entry (8 red R-07 alerts) and the agent never
+  promised an unapproved visit.
 
 ### Phone audio (simulated PSTN)
 
 `/ws/call/{id}?line=pstn` takes and returns 8 kHz PCM16 (Exotel AgentStream's format); the
 gateway resamples 8k→16k in and 24k→8k out (`adapters/telephony_audio.py`, streaming FIR). The
 scripted caller first puts its audio through a phone leg: 16k→8k, 300–3400 Hz band-pass, G.711
-μ-law. **Result: the phone path adds no measurable latency** (quiet medians 2.15–2.20 s phone vs
-2.23–2.26 s browser). Not included: the carrier's own network delay, which adds on top and was not
+μ-law. **Result: the phone path adds no measurable latency** (quiet medians 2.18–2.27 s phone vs
+2.19–2.20 s browser). Not included: the carrier's own network delay, which adds on top and was not
 measured, because no real Exotel number was available on deadline day. The Exotel adapter itself (its
 JSON/base64 envelope) is roadmap.
 
@@ -228,12 +226,23 @@ JSON/base64 envelope) is roadmap.
 
 Without help, a TV stopped the agent from ever speaking: Gemini's VAD heard TV dialogue as the
 user talking and never heard them stop, so it waited forever (at 10, 15 and 20 dB, with any VAD
-sensitivity). The gateway now runs a **noise gate** (`live/noise_gate.py`): it tracks the
-background level over the last 10 s and turns frames that are not clearly above it down by 30 dB
-before Gemini, so the VAD hears the elder over near-silence. It is off in a quiet room. Limits:
-at 15 dB it works but mishears (table above); at **10 dB it fails** (a TV right beside a
-speakerphone). Real phones and browsers add their own noise suppression, which the scripted caller
-does not; a speech-vs-media classifier is on the roadmap.
+sensitivity). The gateway runs a **noise gate** (`live/noise_gate.py`) that turns audio which is
+not clearly the elder down by 30 dB before Gemini, so its VAD hears the elder over near-silence.
+It is off in a quiet room.
+
+- **It learns how loud the TV itself gets.** A TV's peaks sit about 5 dB above its typical level
+  in a browser (music bed) but about 12 dB through a phone line, so no fixed margin works for
+  both: the first gate (a fixed 7× margin) cut 60–75% of the elder's speech in browser audio and
+  Gemini heard fragments. The gate now tracks the 95th percentile of the smoothed (100 ms) level
+  of the frames it kept closed, opens 3 dB above that for 80 ms and holds down to 2 dB below it.
+- **Call start:** the first 0.5 s is held back and the gate stays strict until it has learned the
+  TV, so TV at pick-up is not taken as the elder talking (that had delayed greetings 6–11 s).
+- **VAD start sensitivity is high** (300 ms prefix padding): with low, Gemini committed to the
+  elder's speech 0.6–2 s late under TV and missed the start of the correction.
+- **Limits:** tested at 15 dB below the voice (the table above). At **10 dB** (a TV right beside a
+  speakerphone) it is **not handled** for the Hinglish clips: offline the gate keeps only 32–49%
+  of their speech. Real phones and browsers add their own noise suppression, which the scripted
+  caller does not; a speech-vs-media classifier is on the roadmap. Details in `DECISIONS.md`.
 
 ### Live CRM (Salesforce)
 
@@ -246,13 +255,13 @@ each alert to its Case.
 
 ## Unit economics (estimates)
 
-Measured per call in the matrix above: **1.6–2.7 min of audio into Gemini and 0.5–0.9 min out.**
+Measured per call in the matrix above: **1.5–2.5 min of audio into Gemini and 0.6–1.0 min out.**
 At the rates in `.env.example` (audio in $0.005/min, out $0.018/min, ₹88/USD, phone ₹1.2/min,
 all estimates to be replaced with contracted rates):
 
 | Per elder | Browser call | Phone call |
 | --- | --- | --- |
-| Gemini Live audio, one call | ₹1.7–2.3 | ₹1.7–2.3 |
+| Gemini Live audio, one call | ₹1.7–2.4 | ₹1.7–2.4 |
 | Telephony, one call (~2 min) | – | ~₹2.4 |
 | **One daily call** | **~₹2** | **~₹4–5** |
 | **30 calls a month** | **~₹60** | **~₹130–150** |
