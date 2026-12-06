@@ -19,7 +19,7 @@ from app.background import spawn
 from app.calltrace import trace_dir
 from app.config import get_settings
 from app.events import bus
-from app.integrations import ticket_sync
+from app.integrations import ticket_sync, twilio
 from app.profile import clean_profile, history
 from app.store import get_store, now_iso
 
@@ -44,6 +44,7 @@ async def config() -> dict[str, Any]:
         "freshdesk_enabled": fd.enabled,  # older names, same meaning
         "freshdesk_domain": getattr(fd, "domain", None) or None,
         "store_backend": s.store_backend,
+        "phone_calls_enabled": twilio.enabled(s),
         "cost_rates": {
             "audio_in_usd_per_min": s.rate_audio_in_usd_per_min,
             "audio_out_usd_per_min": s.rate_audio_out_usd_per_min,
@@ -120,6 +121,31 @@ async def create_call(body: NewCall) -> dict[str, Any]:
         return await call_service.create_call(body.elder_id, body.language, body.channel)
     except call_service.CallNotFound as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+class PhoneCall(BaseModel):
+    elder_id: str
+    to: str | None = None  # default TWILIO_TEST_TO; must be in TWILIO_ALLOWED_TO
+    language: Literal["hi", "en"] | None = None
+
+
+@router.post("/calls/phone", status_code=201)
+async def start_phone_call(body: PhoneCall) -> dict[str, Any]:
+    """Ring a phone through Twilio; the call's audio streams back to /ws/twilio/{call_id}."""
+    settings = get_settings()
+    if not twilio.enabled(settings):
+        raise HTTPException(503, "phone calls are not configured on this server")
+    try:
+        call = await call_service.create_call(body.elder_id, body.language, "phone")
+    except call_service.CallNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    try:
+        placed = await twilio.place_call(settings, call["id"], body.to or settings.twilio_test_to)
+    except twilio.TwilioError as exc:
+        await get_store().update_call(call["id"], status="no_answer")
+        bus.publish("call.updated", call_id=call["id"], status="no_answer")
+        raise HTTPException(502, str(exc)) from exc
+    return {**call, "twilio": placed}
 
 
 @router.get("/calls")

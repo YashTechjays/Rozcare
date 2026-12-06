@@ -96,6 +96,19 @@ class Settings(BaseSettings):
     rate_audio_in_usd_per_min: float = 0.005
     rate_audio_out_usd_per_min: float = 0.018
     rate_telephony_inr_per_min: float = 1.2
+
+    # Phone calls through Twilio (outbound): RozCare dials, Twilio streams the call audio to
+    # /ws/twilio/{call_id} (Media Streams, G.711 mu-law 8 kHz). PUBLIC_BASE_URL is this
+    # service's https URL, which Twilio must reach. Calls go only to numbers in
+    # TWILIO_ALLOWED_TO (comma-separated; default TWILIO_TEST_TO), never to the synthetic seed
+    # numbers, which could belong to real people.
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""
+    twilio_phone_number: str = ""  # same as TWILIO_FROM_NUMBER (the name Twilio examples use)
+    twilio_test_to: str = ""
+    twilio_allowed_to: str = ""
+    public_base_url: str = ""
     inr_per_usd: float = 88.0
 
 

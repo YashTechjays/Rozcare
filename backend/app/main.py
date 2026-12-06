@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.adapters.twilio_stream import router as twilio_router
 from app.adapters.web import router as web_call_router
 from app.api import router as api_router
 from app.background import spawn
@@ -75,6 +76,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(api_router)
+app.include_router(twilio_router)
 
 MAX_LOGGED_BODY = 2000
 

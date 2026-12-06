@@ -163,7 +163,8 @@ class LiveCall:
         cost = estimate_cost_inr(
             quality["audio_in_s"],
             quality["audio_out_s"],
-            0.0,
+            # a phone call pays the carrier for the whole call; inbound audio spans it
+            quality["audio_in_s"] if self.call.get("channel") == "phone" else 0.0,
             s.rate_audio_in_usd_per_min,
             s.rate_audio_out_usd_per_min,
             s.rate_telephony_inr_per_min,

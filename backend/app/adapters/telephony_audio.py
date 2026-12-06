@@ -102,3 +102,40 @@ class PhoneLine:
         x = np.frombuffer(pcm16_8k[: len(pcm16_8k) // 2 * 2], dtype="<i2").astype(np.float32)
         y = np.clip(np.round(self._band(x)), -32768, 32767).astype(np.int16)
         return mulaw_decode(mulaw_encode(y)).astype("<i2").tobytes()
+
+
+# --- G.711 mu-law, bit-exact (what Twilio Media Streams carry as audio/x-mulaw) ---------------
+# The continuous companding above is fine for simulating a line; a real carrier sends the
+# segmented ITU-T G.711 byte format, inverted bits and all.
+
+_G711_BIAS = 0x84
+
+
+def _g711_decode_table() -> np.ndarray:
+    u = ~np.arange(256, dtype=np.int32) & 0xFF
+    sign = u & 0x80
+    exponent = (u >> 4) & 0x07
+    mantissa = u & 0x0F
+    sample = (((mantissa << 3) + _G711_BIAS) << exponent) - _G711_BIAS
+    return np.where(sign != 0, -sample, sample).astype(np.int16)
+
+
+_G711_DECODE = _g711_decode_table()
+
+
+def ulaw_to_pcm16(data: bytes) -> bytes:
+    """G.711 mu-law bytes -> PCM16 LE."""
+    return _G711_DECODE[np.frombuffer(data, dtype=np.uint8)].astype("<i2").tobytes()
+
+
+def pcm16_to_ulaw(pcm16: bytes) -> bytes:
+    """PCM16 LE -> G.711 mu-law bytes (14-bit reference algorithm, as CPython's audioop)."""
+    v = np.frombuffer(pcm16[: len(pcm16) // 2 * 2], dtype="<i2").astype(np.int32) >> 2
+    mask = np.where(v < 0, 0x7F, 0xFF)
+    v = np.minimum(np.abs(v), 8159) + (_G711_BIAS >> 2)
+    segment = np.searchsorted(_G711_SEG_END, v)  # 0..7
+    code = np.where(segment >= 8, 0x7F, (segment << 4) | ((v >> (segment + 1)) & 0x0F))
+    return (code ^ mask).astype(np.uint8).tobytes()
+
+
+_G711_SEG_END = np.array([0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF])
